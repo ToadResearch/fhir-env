@@ -113,8 +113,8 @@ The root is a uv workspace with a locked Python 3.13 environment, current Prime
 and native Verifiers v1, W&B and an offline trace viewer. The
 [HiPerGator evaluation guide](docs/hipergator.md) covers **account/QoS `cai6734`**,
 CPU preparation, current vLLM, model presets for GPT-OSS 20B, Muse Glimmer FP8 and
-K2 Horizon 7B FP8, an experimental LFM2.5-24B-A2B preset, optional owned-model
-cleanup and result collection. [Liquid model research](docs/liquid-lfm2-5.md)
+K2 Horizon 7B FP8, experimental LFM2.5-24B-A2B, Gemma 4 12B/26B-A4B and
+Nemotron 3.5 Lightning presets, optional owned-model cleanup and result collection. [Liquid model research](docs/liquid-lfm2-5.md)
 links official GRPO notebooks and explains current training integration gaps.
 [GPT-OSS versus Liquid](docs/gpt-oss-vs-liquid.md) compares published throughput,
 training support and a matched B200 evaluation protocol.

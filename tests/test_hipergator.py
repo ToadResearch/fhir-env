@@ -41,6 +41,13 @@ def plan(modules, tmp_path, *args):
         ("glimmer", "RedHatAI/Muse-Glimmer-30B-FP8-block", "muse_glimmer"),
         ("k2-horizon-7b", "IFM/K2-Horizon-7B-FP8", "k2_horizon"),
         ("lfm2-5-24b-a2b", "LiquidAI/LFM2.5-24B-A2B", "lfm2"),
+        ("gemma-4-12b", "google/gemma-4-12B-it", "gemma4"),
+        ("gemma-4-26b-a4b", "google/gemma-4-26B-A4B-it", "gemma4"),
+        (
+            "nemotron-3-5-lightning",
+            "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16",
+            "qwen3_coder",
+        ),
     ],
 )
 def test_current_presets(modules, tmp_path, preset, model, parser):
@@ -67,6 +74,14 @@ def test_current_presets(modules, tmp_path, preset, model, parser):
         assert command[command.index("--max-num-seqs") + 1] == "32"
         assert "--trust-remote-code" not in command
         assert "--chat-template" not in command
+    if preset.startswith("gemma-4"):
+        template = command[command.index("--chat-template") + 1]
+        assert template == "/vllm-workspace/examples/tool_chat_template_gemma4.jinja"
+        assert command[command.index("--reasoning-parser") + 1] == "gemma4"
+        assert command.count("--chat-template") == 1
+    if preset == "nemotron-3-5-lightning":
+        assert command[command.index("--reasoning-parser") + 1] == "nemotron_v3"
+        assert "--enable-mamba-cache-stochastic-rounding" in command
 
 
 def test_cpu_gpu_resource_separation(modules, tmp_path):

@@ -13,9 +13,10 @@ from common import fingerprint, write_json
 
 def parser():
     p = argparse.ArgumentParser(description=__doc__)
+    models = Path(__file__).resolve().parents[2] / "configs/hipergator/models.json"
     p.add_argument(
         "--preset",
-        choices=["gpt-oss-20b", "glimmer", "k2-horizon-7b", "lfm2-5-24b-a2b"],
+        choices=list(json.loads(models.read_text())),
         default="gpt-oss-20b",
     )
     p.add_argument(

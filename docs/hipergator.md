@@ -77,6 +77,16 @@ least one CPU per requested GPU.
 | `glimmer` | [`RedHatAI/Muse-Glimmer-30B-FP8-block`](https://huggingface.co/RedHatAI/Muse-Glimmer-30B-FP8-block) | `muse_glimmer`; official Meta chat template |
 | `k2-horizon-7b` | [`IFM/K2-Horizon-7B-FP8`](https://huggingface.co/IFM/K2-Horizon-7B-FP8) | `k2_horizon`; publisher remote tokenizer code |
 | `lfm2-5-24b-a2b` (experimental) | [`LiquidAI/LFM2.5-24B-A2B`](https://huggingface.co/LiquidAI/LFM2.5-24B-A2B) | `lfm2` tools; `qwen3` reasoning; native checkpoint template |
+| `gemma-4-12b` (experimental) | [`google/gemma-4-12B-it`](https://huggingface.co/google/gemma-4-12B-it) | `gemma4` tools and reasoning; vLLM's Gemma 4 tool template |
+| `gemma-4-26b-a4b` (experimental) | [`google/gemma-4-26B-A4B-it`](https://huggingface.co/google/gemma-4-26B-A4B-it) | `gemma4` tools and reasoning; vLLM's Gemma 4 tool template |
+| `nemotron-3-5-lightning` (experimental) | [`nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16`](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16) | `qwen3_coder` tools; `nemotron_v3` reasoning; FlashInfer Mamba cache |
+
+The Gemma 4 presets follow the [vLLM Gemma 4 recipe](https://github.com/vllm-project/recipes/blob/main/Google/Gemma4.md):
+the container's `/vllm-workspace/examples/tool_chat_template_gemma4.jinja`
+replaces the checkpoint template, image/audio inputs are disabled, and thinking
+is requested per call with `enable_thinking`. Lightning uses NVIDIA's
+single-GPU serving flags, validated by NVIDIA on vLLM 0.27.1. None of these three
+has run on a B200 yet.
 
 Quantization comes from checkpoint metadata. Each starts on **one B200**, with
 64K context, 16K maximum completion tokens per model call, TP1,

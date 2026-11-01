@@ -453,6 +453,9 @@ def model_label(model: str) -> str:
         "RedHatAI/Muse-Glimmer-30B-FP8-block": "Muse Glimmer",
         "IFM/K2-Horizon-7B-FP8": "K2 Horizon 7B",
         "LiquidAI/LFM2.5-24B-A2B": "Liquid LFM2.5",
+        "google/gemma-4-12B-it": "Gemma 4 12B",
+        "google/gemma-4-26B-A4B-it": "Gemma 4 26B-A4B",
+        "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16": "Nemotron 3.5 Lightning",
     }.get(model, model.rsplit("/", 1)[-1])
 
 
