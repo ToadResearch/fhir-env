@@ -14,7 +14,7 @@ from verifiers.v1.envs.single_agent import SingleAgentEnvConfig
 from .dataset import load_jsonl
 from .helpers import HELPERS
 from .metrics import rollout_usage_metrics, task_dimensions
-from .scoring import evaluate_training
+from .scoring import EVIDENCE_TIMINGS, evaluate_training
 from .sql import SCHEMA, query
 from .store import FhirStore
 from .validation import patient_ref, ref
@@ -464,7 +464,11 @@ class FhirTask(vf.Task[FhirTaskData, FhirState, FhirTaskConfig]):
     async def workflow_metrics(self, trace, runtime):
         # The current chart/audit lives in runtime state, which is intentionally
         # absent from saved traces; offline replay must not infer chart changes.
-        return self.evaluation_metrics(trace)
+        metrics = self.evaluation_metrics(trace)
+        # Verifiers records floats; unreached timings stay in *_observed as -1.
+        for name in EVIDENCE_TIMINGS:
+            del metrics[name]
+        return metrics
 
     @vf.reward
     async def workflow_reward(self, trace, runtime):

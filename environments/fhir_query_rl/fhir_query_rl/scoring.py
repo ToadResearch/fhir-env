@@ -5,6 +5,14 @@ import copy
 from .protocol import parse_object
 from .validation import patient_ref, validate_graph
 
+# Call/round positions of evidence access; None when never reached.
+EVIDENCE_TIMINGS = (
+    "first_evidence_call",
+    "first_evidence_round",
+    "all_evidence_call",
+    "all_evidence_round",
+)
+
 
 def strip_version(resource):
     r = dict(resource) if resource else resource
@@ -348,12 +356,7 @@ def evaluate_training(
     metrics["reward"] += metrics["retrieval_shaping"]
     # -1 means not observed. Pair these numeric counters with censor/applicability
     # flags; never average -1 into a successful search-latency estimate.
-    for name in (
-        "first_evidence_call",
-        "first_evidence_round",
-        "all_evidence_call",
-        "all_evidence_round",
-    ):
+    for name in EVIDENCE_TIMINGS:
         metrics[name + "_observed"] = metrics[name] if metrics[name] is not None else -1
     features = [
         e.get("query_features", {})

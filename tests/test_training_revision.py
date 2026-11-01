@@ -160,3 +160,23 @@ def test_supplied_context_gets_no_retrieval_bonus():
         retrieval_weight=0.2,
     )
     assert metrics["retrieval_progress"] == 1 and metrics["retrieval_shaping"] == 0
+
+
+def test_unretrieved_evidence_still_records_numeric_metrics():
+    # Verifiers float()s every metric; a rollout that never finds evidence must
+    # not crash scoring and drop its failure from the batch.
+    env = load_environment(pilot=True, family="latest_result", max_examples=1)
+    from fhir_query_rl.fhir_query_rl import FhirState
+
+    task = next(iter(env.taskset))
+    trace = vf.Trace(
+        task=vf.TraceTask(type="FhirTask", data=task.data),
+        agent=vf.AgentInfo(config=env.config.agent),
+        state=FhirState(),
+    )
+    asyncio.run(task.setup(trace, None))
+    trace.record_metrics(asyncio.run(task.workflow_metrics(trace, None)))
+    assert trace.metrics["strict_success"] == 0
+    assert trace.metrics["first_evidence_call_observed"] == -1
+    assert trace.metrics["all_evidence_censored"] == 1
+    assert "first_evidence_call" not in trace.metrics
