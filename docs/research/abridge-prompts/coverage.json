@@ -1,0 +1,102 @@
+{
+  "source_url": "https://www.abridge.com/platform/assistant-for-clinicians/prompt-library",
+  "retrieved_local_date": "2026-10-26",
+  "timezone": "America/New_York",
+  "source_html_sha256": "cfa05b7a1d291ffdaf2079247227b334a5466bd953c28c758d7f2a1d530723e4",
+  "source_client_js_sha256": "08663c077e8b26842017597ae79918e88e51d111e9c03437140357b4d7e01d1c",
+  "acquisition": "Decoded the embedded Next.js prompts property and all referenced text frames; checked client View More toggles between first 20 filtered entries and all filtered entries, with no additional fetch in that component. Source HTML/text are not included in deliverables.",
+  "source_entries": 311,
+  "unique_source_ids": 311,
+  "unique_prompt_text_hashes": 310,
+  "classified_entries": 311,
+  "missing_source_ids": [],
+  "unresolved_source_text_references": 0,
+  "duplicate_text_groups": [
+    [
+      "safety-plan",
+      "safety-plan-44fd05"
+    ]
+  ],
+  "source_category_counts": {
+    "Trending": 132,
+    "Clinician submitted": 91,
+    "Abridge clinician": 88
+  },
+  "source_use_case_counts": {
+    "Chart prep": 15,
+    "Clinical decision support": 101,
+    "Creating new artifacts": 43,
+    "Chart query": 26,
+    "Note editing": 137
+  },
+  "classification_counts": {
+    "fit": {
+      "direct_retrieval": 35,
+      "out_of_scope": 128,
+      "retrieval_adaptation": 101,
+      "needs_new_data": 47
+    },
+    "task_kind": {
+      "synthesis": 26,
+      "decision_support": 84,
+      "calculation": 12,
+      "artifact": 41,
+      "retrieval": 17,
+      "note_edit": 131
+    },
+    "priority": {
+      "P1": 50,
+      "P3": 174,
+      "P2": 87
+    },
+    "evidence_mode": {
+      "mixed": 104,
+      "external": 90,
+      "structured": 6,
+      "narrative": 56,
+      "transcript": 55
+    },
+    "current_support": {
+      "partial": 62,
+      "new_family": 110,
+      "outside_benchmark": 138,
+      "existing_family": 1
+    }
+  },
+  "candidate_questions": 136,
+  "shortlist_count": 13,
+  "reviewers": [
+    {
+      "model": "gpt-6.1-sol",
+      "reasoning_effort": "xhigh",
+      "source_range": [
+        1,
+        104
+      ]
+    },
+    {
+      "model": "gpt-6.1-sol",
+      "reasoning_effort": "xhigh",
+      "source_range": [
+        105,
+        208
+      ]
+    },
+    {
+      "model": "gpt-6.1-sol",
+      "reasoning_effort": "xhigh",
+      "source_range": [
+        209,
+        311
+      ]
+    }
+  ],
+  "checks": {
+    "all_source_ids_covered_exactly_once": true,
+    "all_source_indices_match": true,
+    "all_classification_enums_valid": true,
+    "candidate_presence_matches_fit": true
+  },
+  "limitations": "Coverage is complete for the 311 entries delivered by this public page snapshot. Categories reflect analyst judgments. Source category does not prove real-world frequency. No full prompt archive, clinical validation or model evaluation is claimed.",
+  "orchestrator_review": "Inspected chart-query/preparation source entries, all direct/P1 annotations, selected designs and compiler/scorer code. Selected-design readiness overrides are recorded per row; a reviewer independently audited the pilot and shortlist."
+}

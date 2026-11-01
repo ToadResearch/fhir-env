@@ -134,6 +134,7 @@ environment; the output tree can be overridden with `--outputs-dir`.
 - [Metric definitions and checkpoint analysis](docs/metrics-and-evaluation.md)
 - [Resource generation and workflow taxonomy](docs/benchmark-v0.3.0.md)
 - [Browse task examples by workflow area](#task-examples)
+- [Clinician prompt library analysis and separate wording pilot](docs/research/abridge-prompts/README.md)
 - [Data card and provenance](docs/dataset-card.md)
 
 Clinical expert review, terminology/US Core validation and independent-server execution remain outstanding. Reference replay verifies the environment's specified tasks; it does not measure trained-agent capability.

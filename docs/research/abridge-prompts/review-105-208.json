@@ -1,0 +1,1743 @@
+[
+  {
+    "source_id": "prior-visits",
+    "source_index": 105,
+    "topic_label": "Youth treatment trajectory",
+    "task_kind": "synthesis",
+    "fit": "direct_retrieval",
+    "priority": "P1",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "MedicationStatement",
+      "MedicationRequest",
+      "Condition",
+      "DocumentReference",
+      "Encounter"
+    ],
+    "adaptation_notes": "The imported medication-name family is narrower than a dated exposure-and-outcome review; school-related history and treatment responses need narrative gold evidence.",
+    "current_support": "partial",
+    "candidate_question": "Before the next behavioral health appointment, assemble a dated history of psychotropic exposure, the recorded benefit or intolerance, and education-related barriers in the accessible notes. Distinguish absent documentation from a negative finding."
+  },
+  {
+    "source_id": "differential-and-workup",
+    "source_index": 106,
+    "topic_label": "Geriatric symptom reasoning",
+    "task_kind": "decision_support",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "external",
+    "suggested_fhir_resources": [],
+    "adaptation_notes": "A general diagnostic framework requires medical knowledge rather than patient-record retrieval; no patient-specific evidence target is supplied.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "lab-orders",
+    "source_index": 107,
+    "topic_label": "Age specific testing advice",
+    "task_kind": "decision_support",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "external",
+    "suggested_fhir_resources": [],
+    "adaptation_notes": "Selecting an investigation set is an external clinical recommendation, with neither a supplied protocol nor a bounded chart question.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "safety-plan-44fd05",
+    "source_index": 108,
+    "topic_label": "Session safety planning",
+    "task_kind": "artifact",
+    "fit": "needs_new_data",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "CarePlan"
+    ],
+    "adaptation_notes": "The required patient-authored coping and support details come from a current conversation. No session transcript or equivalent signed source is modeled; a chart cannot establish what was said today.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "dose-conversion",
+    "source_index": 109,
+    "topic_label": "Formulation equivalence arithmetic",
+    "task_kind": "calculation",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "external",
+    "suggested_fhir_resources": [
+      "Medication"
+    ],
+    "adaptation_notes": "Dose equivalence depends on product-specific conversion knowledge. Existing medication retrieval neither supplies that authority nor validates a switching calculation.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "abnormal-lab-workup",
+    "source_index": 110,
+    "topic_label": "Laboratory investigation advice",
+    "task_kind": "decision_support",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "external",
+    "suggested_fhir_resources": [],
+    "adaptation_notes": "Choosing further evaluation for a biochemical abnormality is clinical guidance; the existing result families retrieve recorded findings without recommending workup.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "other-causes",
+    "source_index": 111,
+    "topic_label": "Previously considered explanations",
+    "task_kind": "decision_support",
+    "fit": "retrieval_adaptation",
+    "priority": "P2",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Condition",
+      "Observation",
+      "DiagnosticReport",
+      "DocumentReference"
+    ],
+    "adaptation_notes": "Changed objective: recover explanations already recorded by treating clinicians and their cited evidence; do not generate a fresh differential. This needs narrative attribution and new gold answers.",
+    "current_support": "new_family",
+    "candidate_question": "For the recurrent abdominal pain episode, which alternative explanations did earlier clinicians record, and what dated chart findings did they cite for or against each?"
+  },
+  {
+    "source_id": "liver-disease-scores",
+    "source_index": 112,
+    "topic_label": "Hepatic score inputs",
+    "task_kind": "calculation",
+    "fit": "retrieval_adaptation",
+    "priority": "P2",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Observation",
+      "Condition",
+      "DocumentReference"
+    ],
+    "adaptation_notes": "Changed objective: retrieve a dated input inventory instead of calculating prognosis. Latest-result queries are reusable, but the multi-analyte selection, narrative liver findings and score validation are unimplemented.",
+    "current_support": "partial",
+    "candidate_question": "As of the hepatology visit, retrieve the available bilirubin, INR, creatinine, sodium and albumin measurements with dates and units, plus explicit assessments of ascites and encephalopathy. Identify unavailable or conflicting inputs without producing a score."
+  },
+  {
+    "source_id": "caregiver-handout",
+    "source_index": 113,
+    "topic_label": "Caregiver education drafting",
+    "task_kind": "artifact",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "external",
+    "suggested_fhir_resources": [],
+    "adaptation_notes": "General explanatory material is authored from clinical knowledge; no patient-specific chart evidence or documented teaching source is requested.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "medication-side-effects-5adb96",
+    "source_index": 114,
+    "topic_label": "Medication symptom chronology",
+    "task_kind": "decision_support",
+    "fit": "retrieval_adaptation",
+    "priority": "P2",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "MedicationStatement",
+      "MedicationRequest",
+      "DocumentReference",
+      "Encounter"
+    ],
+    "adaptation_notes": "Changed objective: retrieve medication changes and clinician-recorded suspected intolerance, without assigning causality. Existing medication families supply only part of the needed longitudinal evidence.",
+    "current_support": "partial",
+    "candidate_question": "Around the recorded onset of dizziness, which medication starts or dose changes appear in the chart, and did a clinician document a suspected adverse reaction? Cite dates and preserve uncertainty."
+  },
+  {
+    "source_id": "surveillance",
+    "source_index": 115,
+    "topic_label": "Specialty surveillance standards",
+    "task_kind": "decision_support",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "external",
+    "suggested_fhir_resources": [],
+    "adaptation_notes": "Current society recommendations require external reference retrieval and interpretation; no guideline corpus or applicable rule is provided in the benchmark.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "symptom-review",
+    "source_index": 116,
+    "topic_label": "Attributed youth symptoms",
+    "task_kind": "retrieval",
+    "fit": "retrieval_adaptation",
+    "priority": "P2",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Encounter",
+      "RelatedPerson"
+    ],
+    "adaptation_notes": "Changed source: use a signed encounter note in place of live session audio. A new extraction family must retain who reported each finding and which topics were unassessed.",
+    "current_support": "new_family",
+    "candidate_question": "In the signed behavioral health note for the selected encounter, which concerns were attributed to the child and which to the accompanying adult? Include only recorded observations relevant to the assessed condition."
+  },
+  {
+    "source_id": "beers-criteria-check",
+    "source_index": 117,
+    "topic_label": "Age related prescribing rules",
+    "task_kind": "decision_support",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "external",
+    "suggested_fhir_resources": [
+      "MedicationStatement",
+      "MedicationRequest"
+    ],
+    "adaptation_notes": "Applying an external prescribing standard is a guideline evaluation task. The medication list is retrievable, but the rule set, applicability logic and validated judgments are absent.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "medication-gi-effects",
+    "source_index": 118,
+    "topic_label": "Drug gastrointestinal effects",
+    "task_kind": "decision_support",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "external",
+    "suggested_fhir_resources": [],
+    "adaptation_notes": "This is a general pharmacology question with no patient-record evidence target; adverse-effect reference knowledge is outside the frozen chart corpus.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "next-best-step",
+    "source_index": 119,
+    "topic_label": "Unbounded management choice",
+    "task_kind": "decision_support",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "external",
+    "suggested_fhir_resources": [],
+    "adaptation_notes": "Selecting clinical management from unspecified findings is not a bounded chart retrieval task and has no documented-plan source to recover.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "patient-handout-7b2028",
+    "source_index": 120,
+    "topic_label": "Hormonal education material",
+    "task_kind": "artifact",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "external",
+    "suggested_fhir_resources": [],
+    "adaptation_notes": "Authoring a general counseling document is outside retrieval and would require an external educational source rather than chart facts alone.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "differential-for-abnormal-lab",
+    "source_index": 121,
+    "topic_label": "Endocrine investigation advice",
+    "task_kind": "decision_support",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "external",
+    "suggested_fhir_resources": [],
+    "adaptation_notes": "The request calls for new diagnostic reasoning and investigation advice, not retrieval of an existing clinician assessment or ordered workup.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "medications-by-condition",
+    "source_index": 122,
+    "topic_label": "Indication linked medication inventory",
+    "task_kind": "retrieval",
+    "fit": "direct_retrieval",
+    "priority": "P1",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "MedicationStatement",
+      "MedicationRequest",
+      "Condition",
+      "DocumentReference"
+    ],
+    "adaptation_notes": "Medication-name enumeration exists, but current use and explicit indication links are not established by historical profile names. Add indication evidence, temporal scope and reconciliation uncertainty.",
+    "current_support": "partial",
+    "candidate_question": "As of the chart cutoff, which medication entries are explicitly linked to treatment of hypertension, and what source records support their use status? Separate prescriptions from patient-reported use."
+  },
+  {
+    "source_id": "patient-recommendations",
+    "source_index": 123,
+    "topic_label": "Recorded visit instructions",
+    "task_kind": "artifact",
+    "fit": "retrieval_adaptation",
+    "priority": "P2",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "CarePlan",
+      "MedicationRequest"
+    ],
+    "adaptation_notes": "Changed objective: extract instructions already documented in a signed visit record, rather than compose new patient guidance from an unsaved conversation. Narrative instruction fidelity needs new gold evidence.",
+    "current_support": "new_family",
+    "candidate_question": "From the completed gastroenterology encounter, retrieve the clinician-recorded home instructions, medication actions and follow-up timing, identifying any missing details without adding advice."
+  },
+  {
+    "source_id": "treatment-in-older-adults",
+    "source_index": 124,
+    "topic_label": "Comorbidity treatment selection",
+    "task_kind": "decision_support",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "external",
+    "suggested_fhir_resources": [],
+    "adaptation_notes": "Treatment selection for a complex older patient needs clinical guidance and judgment beyond the benchmark evidence-retrieval contract.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "diabetes-summary",
+    "source_index": 125,
+    "topic_label": "Glycemic monitoring overview",
+    "task_kind": "synthesis",
+    "fit": "direct_retrieval",
+    "priority": "P1",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Observation",
+      "MedicationStatement",
+      "MedicationRequest",
+      "DocumentReference"
+    ],
+    "adaptation_notes": "Latest and serial laboratory retrieval provide primitives, and some diagnostic fixtures contain HbA1c. A diabetes-specific longitudinal summary still needs glucose evidence, medication status and new structured gold answers.",
+    "current_support": "partial",
+    "candidate_question": "For the diabetes review, retrieve dated HbA1c measurements and available recorded glucose findings over the past year, together with the medication regimen documented at the cutoff. Keep reported use distinct from orders."
+  },
+  {
+    "source_id": "testing-history",
+    "source_index": 126,
+    "topic_label": "Historical investigation lookup",
+    "task_kind": "retrieval",
+    "fit": "direct_retrieval",
+    "priority": "P1",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Procedure",
+      "DiagnosticReport",
+      "ImagingStudy",
+      "DocumentReference",
+      "ServiceRequest"
+    ],
+    "adaptation_notes": "Document availability and imaging-report linkage exist, but an exhaustive historical test search across these sources is broader than the supplied-order family. Preserve performed versus ordered distinctions.",
+    "current_support": "partial",
+    "candidate_question": "Is a completed bone density examination documented before the cutoff? Give each accessible performance date and report reference, and list any unmatched order separately."
+  },
+  {
+    "source_id": "endoscopy-history",
+    "source_index": 127,
+    "topic_label": "Endoscopic followup evidence",
+    "task_kind": "synthesis",
+    "fit": "direct_retrieval",
+    "priority": "P1",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Procedure",
+      "DiagnosticReport",
+      "Observation",
+      "DocumentReference",
+      "ServiceRequest"
+    ],
+    "adaptation_notes": "A realistic longitudinal chart question, but endoscopic findings, linked pathology and recorded recall intervals need authored examples and provenance-aware gold answers; no matching implemented family was found.",
+    "current_support": "new_family",
+    "candidate_question": "For the most recent completed colonoscopy and any earlier relevant procedure, retrieve performance dates, linked tissue findings and the endoscopist-recorded return interval. Distinguish pending pathology and missing recommendations."
+  },
+  {
+    "source_id": "monitoring-guidance",
+    "source_index": 128,
+    "topic_label": "Endocrine monitoring standards",
+    "task_kind": "decision_support",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "external",
+    "suggested_fhir_resources": [],
+    "adaptation_notes": "Guideline retrieval and applicability assessment require an external reference corpus. Existing laboratory retrieval cannot establish a recommended monitoring schedule.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "medication-side-effects-e00c5c",
+    "source_index": 129,
+    "topic_label": "Drug adverse effect knowledge",
+    "task_kind": "decision_support",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "external",
+    "suggested_fhir_resources": [],
+    "adaptation_notes": "The requested causal capability is general medication knowledge, without chart evidence, an observed event or a documented clinician attribution to retrieve.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "next-steps-for-a-lab-pattern",
+    "source_index": 130,
+    "topic_label": "Biochemical management reasoning",
+    "task_kind": "decision_support",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "external",
+    "suggested_fhir_resources": [],
+    "adaptation_notes": "Inferring next management from a laboratory pattern is outside recorded-fact retrieval; there is no supplied decision rule or documented clinician plan.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "prenatal-summary",
+    "source_index": 131,
+    "topic_label": "Antenatal evidence digest",
+    "task_kind": "synthesis",
+    "fit": "direct_retrieval",
+    "priority": "P2",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Condition",
+      "Observation",
+      "DiagnosticReport",
+      "ImagingStudy",
+      "Procedure",
+      "DocumentReference",
+      "Encounter"
+    ],
+    "adaptation_notes": "The intent is chart preparation, but pregnancy episodes, prenatal testing and obstetric report linkage require coverage and gold evidence beyond the current task families.",
+    "current_support": "new_family",
+    "candidate_question": "Before the antenatal appointment, assemble dated pregnancy encounters, recorded obstetric history, completed prenatal tests and ultrasound conclusions, flagging results or outside records that remain unavailable."
+  },
+  {
+    "source_id": "diagnostic-criteria-540d7c",
+    "source_index": 132,
+    "topic_label": "Interview criterion mapping",
+    "task_kind": "decision_support",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "external",
+    "suggested_fhir_resources": [
+      "DocumentReference"
+    ],
+    "adaptation_notes": "This combines an external diagnostic standard with a current interview. The benchmark has neither that reference material nor validated diagnostic-criterion alignment; chart retrieval alone would change the task substantially.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "wound-care-assessment-and-plan-template",
+    "source_index": 133,
+    "topic_label": "Wound course evidence",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P2",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Condition",
+      "Observation",
+      "Procedure",
+      "DocumentReference",
+      "CarePlan"
+    ],
+    "adaptation_notes": "Changed objective: build an evidence table from saved wound records, excluding template production, new infection judgments and generated care recommendations. Wound-level timelines and narrative plan extraction need a new family.",
+    "current_support": "new_family",
+    "candidate_question": "Across the last two wound visits, what size or appearance changes were recorded for each lesion, which dressing and offloading instructions were documented, and what debridement or perfusion studies actually occurred? Cite each source and retain gaps."
+  },
+  {
+    "source_id": "convert-the-a-and-p-into-an-oncology-attending-ass",
+    "source_index": 134,
+    "topic_label": "Clinician attestation composition",
+    "task_kind": "artifact",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference"
+    ],
+    "adaptation_notes": "Attending voice, examination claims and attestation authorship are documentation functions. Stored records cannot independently substantiate personal performance or supply an unrecorded treating-clinician rationale.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "glp-1-diet-and-lifestyle-handout",
+    "source_index": 135,
+    "topic_label": "Visit specific lifestyle teaching",
+    "task_kind": "artifact",
+    "fit": "needs_new_data",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "CarePlan"
+    ],
+    "adaptation_notes": "The requested educational output depends on the exact counseling delivered during an active encounter. The current chart lacks that conversation source and the benchmark does not validate handout authorship.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "summarize-oncology-treatment-history-in-chart-narr",
+    "source_index": 136,
+    "topic_label": "Cancer therapy chronology",
+    "task_kind": "synthesis",
+    "fit": "direct_retrieval",
+    "priority": "P1",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Condition",
+      "Procedure",
+      "MedicationAdministration",
+      "MedicationRequest",
+      "DiagnosticReport",
+      "DocumentReference"
+    ],
+    "adaptation_notes": "The clinical timeline is a natural chart query, but oncology modality, episode linkage, recurrence and response evidence require new fixtures and summary scoring rather than the existing medication-name family.",
+    "current_support": "new_family",
+    "candidate_question": "Create a dated ledger of cancer-directed interventions in the accessible record, showing modality, start and completion dates when recorded, treatment interruptions and the source for each event."
+  },
+  {
+    "source_id": "summarize-psychiatric-medication-trials-and-respon",
+    "source_index": 137,
+    "topic_label": "Psychotropic exposure outcomes",
+    "task_kind": "synthesis",
+    "fit": "direct_retrieval",
+    "priority": "P1",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "MedicationStatement",
+      "MedicationRequest",
+      "Condition",
+      "DocumentReference"
+    ],
+    "adaptation_notes": "Historical medication retrieval is implemented, but exposure duration, indication, benefit and intolerance are largely narrative and not covered by current answer schemas. Do not treat an order as proof of use.",
+    "current_support": "partial",
+    "candidate_question": "For each documented psychotropic exposure, recover the recorded indication, dosing history, approximate course dates only when stated, and clinician- or patient-attributed outcome. Mark unknown endpoints and distinguish reports from prescriptions."
+  },
+  {
+    "source_id": "primary-care-hpi-and-problem-based-a-and-p-documen",
+    "source_index": 138,
+    "topic_label": "Patient social circumstances",
+    "task_kind": "note_edit",
+    "fit": "needs_new_data",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Observation",
+      "RelatedPerson"
+    ],
+    "adaptation_notes": "The content depends on social details voiced in the encounter and asks for note composition. Saved notes could support a separate historical extraction task, but they cannot establish what was discussed in an unavailable session.",
+    "current_support": "new_family",
+    "candidate_question": null
+  },
+  {
+    "source_id": "pt-evaluation-and-progress-note-format",
+    "source_index": 139,
+    "topic_label": "Therapy visit narrative",
+    "task_kind": "note_edit",
+    "fit": "needs_new_data",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Observation",
+      "CarePlan",
+      "Goal"
+    ],
+    "adaptation_notes": "The template requires current functional reports, examination findings, teaching and therapist judgment. These session inputs are not represented as an available transcript, and continued-service conclusions should not be manufactured.",
+    "current_support": "new_family",
+    "candidate_question": null
+  },
+  {
+    "source_id": "pt-evaluation-template-and-measurable-goals",
+    "source_index": 140,
+    "topic_label": "Rehabilitation goal authoring",
+    "task_kind": "note_edit",
+    "fit": "needs_new_data",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Observation",
+      "CarePlan",
+      "Goal"
+    ],
+    "adaptation_notes": "Completing this template needs encounter measurements and clinician-selected future goals. Existing chart resources do not authorize inventing goal targets, visit interpretation or a new therapy plan.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "plain-language-narrative-results-and-plan-note",
+    "source_index": 141,
+    "topic_label": "Accessible result communication",
+    "task_kind": "note_edit",
+    "fit": "needs_new_data",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "DiagnosticReport",
+      "Observation",
+      "CarePlan"
+    ],
+    "adaptation_notes": "The controlling evidence is an encounter transcript containing both findings and the stated plan. Existing result lookup provides measurements but cannot supply the missing plan or verify the requested rewrite.",
+    "current_support": "new_family",
+    "candidate_question": null
+  },
+  {
+    "source_id": "head-and-neck-surgery-clinic-note",
+    "source_index": 142,
+    "topic_label": "Surgical background reconstruction",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P1",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Condition",
+      "Procedure",
+      "DiagnosticReport",
+      "ImagingStudy",
+      "DocumentReference",
+      "MedicationAdministration",
+      "ServiceRequest"
+    ],
+    "adaptation_notes": "Changed objective: retrieve background and pending actions from signed prior records. Exclude generating a current examination, independent-review claims and undocumented clinical reasoning; the specialty summary needs a new family.",
+    "current_support": "new_family",
+    "candidate_question": "Before head-and-neck follow-up, retrieve the established diagnosis and stage if recorded, prior operations and other therapies, newest pathology and imaging conclusions, and previously assigned outstanding actions with their dates."
+  },
+  {
+    "source_id": "patient-friendly-after-visit-care-and-when-to-seek",
+    "source_index": 143,
+    "topic_label": "Documented escalation instructions",
+    "task_kind": "artifact",
+    "fit": "retrieval_adaptation",
+    "priority": "P2",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "CarePlan"
+    ],
+    "adaptation_notes": "Changed objective: recover the treating clinician’s recorded self-care and escalation instructions from a saved visit record, rather than author new triage advice or infer an unsaved discussion.",
+    "current_support": "new_family",
+    "candidate_question": "In the completed primary-care encounter, what specific symptoms or changes did the clinician say should trigger a call, urgent review or emergency evaluation, and what routine follow-up was recorded? Cite the source instructions."
+  },
+  {
+    "source_id": "identify-laboratory-tests-for-six-month-follow-up",
+    "source_index": 144,
+    "topic_label": "Interval testing recommendations",
+    "task_kind": "decision_support",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "external",
+    "suggested_fhir_resources": [],
+    "adaptation_notes": "Choosing routine surveillance tests requires condition-specific guidance. A chart-only benchmark could retrieve prior orders, but that would not answer the requested recommendation.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "summarize-the-transitional-care-management-visit",
+    "source_index": 145,
+    "topic_label": "Care transition reconstruction",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P1",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Encounter",
+      "DocumentReference",
+      "MedicationStatement",
+      "MedicationRequest",
+      "CarePlan",
+      "Communication",
+      "List"
+    ],
+    "adaptation_notes": "Changed objective: assemble a chronology from available transition documents instead of creating a visit note or assigning billing complexity. Transfer-packet discovery supplies part of the evidence path, but narrative synthesis is new.",
+    "current_support": "partial",
+    "candidate_question": "Using accessible discharge and follow-up records, list each facility stay with dates and discharge problems, then identify explicitly recorded medication changes, unresolved concerns and assigned follow-up actions after discharge."
+  },
+  {
+    "source_id": "categorize-preeclampsia-risk-factors-for-aspirin-a",
+    "source_index": 146,
+    "topic_label": "Pregnancy antecedent inventory",
+    "task_kind": "decision_support",
+    "fit": "retrieval_adaptation",
+    "priority": "P2",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Patient",
+      "Condition",
+      "Observation",
+      "FamilyMemberHistory",
+      "DocumentReference"
+    ],
+    "adaptation_notes": "Changed objective: collect recorded maternal history for clinician review. Exclude the external 2026 checklist, risk-category assignment and medication candidacy decision; obstetric fixtures and missingness gold are new.",
+    "current_support": "new_family",
+    "candidate_question": "At the prenatal intake cutoff, what does the chart explicitly record about earlier pregnancy complications, chronic vascular or renal disease, diabetes, current pregnancy plurality and relevant family pregnancy history? Provide dates and unknowns without assigning a risk category."
+  },
+  {
+    "source_id": "behavioral-health-hpi-and-a-and-p-template",
+    "source_index": 147,
+    "topic_label": "Behavioral encounter composition",
+    "task_kind": "note_edit",
+    "fit": "needs_new_data",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Encounter",
+      "MedicationStatement"
+    ],
+    "adaptation_notes": "The template relies on verbatim patient speech, current mental-health review and clinician formulation. No live conversation is available, and historical records cannot prove current review or new safety conclusions.",
+    "current_support": "new_family",
+    "candidate_question": null
+  },
+  {
+    "source_id": "list-gynecologic-screening-and-relevant-family-his",
+    "source_index": 148,
+    "topic_label": "Reproductive screening inventory",
+    "task_kind": "retrieval",
+    "fit": "direct_retrieval",
+    "priority": "P1",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Observation",
+      "DiagnosticReport",
+      "Procedure",
+      "Immunization",
+      "FamilyMemberHistory",
+      "Condition",
+      "DocumentReference"
+    ],
+    "adaptation_notes": "Test linkage and sourced vaccination documentation are useful primitives, but gynecologic screening history and cancer family relationships need additional fixtures and cross-resource answer evidence.",
+    "current_support": "partial",
+    "candidate_question": "Before the gynecology appointment, retrieve dates and recorded outcomes of cervical and breast screening, available HPV vaccine events, earlier abnormal cervical or sexually transmitted infection records, and explicitly documented cancer history in relatives."
+  },
+  {
+    "source_id": "behavioral-health-insights-interventions-and-patie",
+    "source_index": 149,
+    "topic_label": "Therapeutic intervention attribution",
+    "task_kind": "note_edit",
+    "fit": "needs_new_data",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference"
+    ],
+    "adaptation_notes": "The requested material is the clinician’s session-specific formulation, interventions and client response. Without that conversation or a saved equivalent, chart extraction cannot establish what occurred.",
+    "current_support": "new_family",
+    "candidate_question": null
+  },
+  {
+    "source_id": "check-eligibility-for-reduced-dose-apixaban",
+    "source_index": 150,
+    "topic_label": "Anticoagulant dosing evidence",
+    "task_kind": "decision_support",
+    "fit": "retrieval_adaptation",
+    "priority": "P2",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Patient",
+      "Observation",
+      "Condition",
+      "MedicationRequest",
+      "DocumentReference"
+    ],
+    "adaptation_notes": "Changed objective: retrieve patient values and recorded indication rather than apply FDA dosing rules. Demographic, measurement and medication retrieval are partial primitives; labeling applicability and dose determination are excluded.",
+    "current_support": "partial",
+    "candidate_question": "For the apixaban entry, retrieve its documented indication, age at the encounter, most recent measured weight and serum creatinine with units and dates. Identify missing or discordant records without deciding a dose."
+  },
+  {
+    "source_id": "add-a-neurology-visit-summary-at-the-start-of-a-an",
+    "source_index": 151,
+    "topic_label": "Neurology opening prose",
+    "task_kind": "note_edit",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "DocumentReference"
+    ],
+    "adaptation_notes": "This specifies introductory prose placement and style within a note, without defining a separate evidence-retrieval question.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "pregnancy-summary-in-reverse-chronological-bullet",
+    "source_index": 152,
+    "topic_label": "Gestational event ledger",
+    "task_kind": "synthesis",
+    "fit": "direct_retrieval",
+    "priority": "P2",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Encounter",
+      "Condition",
+      "Observation",
+      "DiagnosticReport",
+      "Procedure",
+      "DocumentReference"
+    ],
+    "adaptation_notes": "A dated pregnancy overview is a chart-only objective, but the current authored episodes and task schemas do not implement obstetric chronology or pregnancy-level evidence completeness.",
+    "current_support": "new_family",
+    "candidate_question": "As of the obstetric review, list documented events within the current pregnancy from newest to oldest, with encounter dates, significant recorded findings and unresolved test results; exclude unrelated earlier pregnancies."
+  },
+  {
+    "source_id": "neurology-examination-in-a-single-narrative-paragr",
+    "source_index": 153,
+    "topic_label": "Neurological exam restructuring",
+    "task_kind": "note_edit",
+    "fit": "needs_new_data",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Observation"
+    ],
+    "adaptation_notes": "A current examination and cognitive test wording must be supplied from the encounter. Historical measurements cannot be silently promoted to current findings, and the output is note reconstruction rather than existing task execution.",
+    "current_support": "new_family",
+    "candidate_question": null
+  },
+  {
+    "source_id": "update-pt-assessment-plan-and-functional-goals",
+    "source_index": 154,
+    "topic_label": "Therapy assessment generation",
+    "task_kind": "note_edit",
+    "fit": "needs_new_data",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Observation",
+      "CarePlan",
+      "Goal"
+    ],
+    "adaptation_notes": "The request combines session reconstruction with prognosis, treatment modification and newly chosen measurable goals. Those inputs and clinician decisions are unavailable, and goal generation exceeds chart-only retrieval.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "open-the-a-and-p-with-an-oncology-visit-summary",
+    "source_index": 155,
+    "topic_label": "Cancer visit context",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P2",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Patient",
+      "Condition",
+      "Procedure",
+      "MedicationAdministration",
+      "DocumentReference",
+      "Appointment"
+    ],
+    "adaptation_notes": "Changed objective: extract dated background and the documented visit reason; omit prose placement. This overlaps the oncology-history candidate but requires new specialty fixtures and summary gold.",
+    "current_support": "new_family",
+    "candidate_question": "For the upcoming cancer follow-up, retrieve the established disease history, completed treatment dates and the reason documented for the appointment, with a source for each fact."
+  },
+  {
+    "source_id": "sports-pt-follow-up-note-template",
+    "source_index": 156,
+    "topic_label": "Rehabilitation episode anchors",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P2",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Procedure",
+      "DocumentReference",
+      "CarePlan",
+      "Goal"
+    ],
+    "adaptation_notes": "Changed objective: recover confirmed surgical dates, precautions and existing rehabilitation goals from prior records. Exclude new session-note authorship, prognosis and generated milestones; conflicting procedure dates require explicit handling.",
+    "current_support": "new_family",
+    "candidate_question": "For the active rehabilitation episode, identify the operation being treated, its recorded date, clinician-authored restrictions and outstanding functional goals. Report conflicting dates or unavailable source records instead of choosing silently."
+  },
+  {
+    "source_id": "reference-the-flexible-scope-procedure-note-in-the",
+    "source_index": 157,
+    "topic_label": "Procedure crossreference wording",
+    "task_kind": "note_edit",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "Procedure",
+      "DocumentReference"
+    ],
+    "adaptation_notes": "The task inserts a prescribed cross-reference into a note. It does not ask for a clinical evidence answer, and a performed procedure cannot be inferred merely from the requested wording.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "goals-of-care-assessment-and-plan-template",
+    "source_index": 158,
+    "topic_label": "Unspecified palliative configuration",
+    "task_kind": "note_edit",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [],
+    "adaptation_notes": "The source body contains no actionable clinical or retrieval specification. The title alone cannot establish evidence requirements or a benchmark question.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "psychiatry-history-medication-reasoning-and-psycho",
+    "source_index": 159,
+    "topic_label": "Psychiatric documentation configuration",
+    "task_kind": "note_edit",
+    "fit": "needs_new_data",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "MedicationStatement",
+      "MedicationRequest"
+    ],
+    "adaptation_notes": "Chronological intake, side-effect negatives, medication rationale and psychotherapy details depend on encounter evidence. Formatting preferences cannot establish unspoken negatives or justify new clinical reasoning.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "pt-evaluation-assessment-of-function-prognosis-and",
+    "source_index": 160,
+    "topic_label": "Rehabilitation necessity judgment",
+    "task_kind": "note_edit",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Observation",
+      "CarePlan"
+    ],
+    "adaptation_notes": "Determining rehabilitation prognosis, service necessity and assessment complexity is a clinical judgment task. A chart can supply evidence, but no validated decision contract is implemented here.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "summarize-recorded-information-in-detail-during-pr",
+    "source_index": 161,
+    "topic_label": "Previsit chart overview",
+    "task_kind": "synthesis",
+    "fit": "direct_retrieval",
+    "priority": "P2",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Encounter",
+      "Condition",
+      "MedicationStatement",
+      "Observation",
+      "DiagnosticReport",
+      "DocumentReference"
+    ],
+    "adaptation_notes": "The preserved notes and structured records support chart preparation, but an unbounded summary lacks a finite gold contract. Specify a cutoff and relevant domains; current families only cover narrower facts.",
+    "current_support": "partial",
+    "candidate_question": "For the next primary-care review, summarize accessible records through the cutoff: active documented problems, medication status, recent investigation results and unresolved clinician-assigned actions. Give dates and evidence references for every item."
+  },
+  {
+    "source_id": "ot-treatment-and-progress-soap-note",
+    "source_index": 162,
+    "topic_label": "Occupational session authorship",
+    "task_kind": "note_edit",
+    "fit": "needs_new_data",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Observation",
+      "Procedure",
+      "CarePlan",
+      "Goal"
+    ],
+    "adaptation_notes": "The requested note requires actual assistance levels, education, patient response and therapist assessment from a current session. Generic chart records cannot establish those encounter facts.",
+    "current_support": "new_family",
+    "candidate_question": null
+  },
+  {
+    "source_id": "document-dental-visits-and-fluoride-use-in-hpi",
+    "source_index": 163,
+    "topic_label": "Dental prevention history",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P2",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Observation"
+    ],
+    "adaptation_notes": "Changed objective: retrieve historical patient reports from signed records instead of populating a new visit note. Dental attendance and fluoride adherence are not modeled as an implemented answer family.",
+    "current_support": "new_family",
+    "candidate_question": "In saved head-and-neck follow-up notes, what dental attendance dates and reported fluoride regimen are available, and who supplied that history? Mark uncertain dates and unconfirmed use."
+  },
+  {
+    "source_id": "integrate-discussed-assistant-recommendations-into",
+    "source_index": 164,
+    "topic_label": "Assistant response incorporation",
+    "task_kind": "note_edit",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference"
+    ],
+    "adaptation_notes": "This depends on application-specific assistant exchanges plus proof of discussion. Those exchanges are outside the FHIR chart, and incorporation into clinical reasoning is a note-editing workflow.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "concise-primary-care-a-and-p-with-hiv-documentatio",
+    "source_index": 165,
+    "topic_label": "HIV note style rules",
+    "task_kind": "note_edit",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "MedicationStatement",
+      "MedicationRequest"
+    ],
+    "adaptation_notes": "The dominant task is a clinician-specific documentation configuration with naming and section rules. Medication retrieval alone would not validate discussion, adherence, review claims or the resulting prose.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "review-whether-patient-care-is-evidence-based",
+    "source_index": 166,
+    "topic_label": "Guideline care appraisal",
+    "task_kind": "decision_support",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "external",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "CarePlan"
+    ],
+    "adaptation_notes": "Comparing care with external recommendations requires a guideline corpus and applicability judgments. The benchmark can report absent documentation, but it does not validate evidence-based care quality.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "document-clinically-relevant-encounter-risk-assess",
+    "source_index": 167,
+    "topic_label": "Recorded safety assessments",
+    "task_kind": "decision_support",
+    "fit": "retrieval_adaptation",
+    "priority": "P2",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Observation",
+      "Condition",
+      "MedicationStatement"
+    ],
+    "adaptation_notes": "Changed objective: retrieve risk concerns already attributed to clinicians, with their recorded basis. Exclude generating new scores or urgency judgments; narrative assessment attribution needs new gold evidence.",
+    "current_support": "new_family",
+    "candidate_question": "In the latest completed primary-care note, which safety concerns did the clinician explicitly assess, what chart findings were cited, and which related follow-up actions were recorded? Preserve uncertainty and unassessed domains."
+  },
+  {
+    "source_id": "document-exact-neurologic-medication-times-and-dos",
+    "source_index": 168,
+    "topic_label": "Neurologic regimen schedule",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P1",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "MedicationStatement",
+      "MedicationRequest",
+      "DocumentReference"
+    ],
+    "adaptation_notes": "Changed source and objective: reconcile administration instructions in saved notes and medication records, without writing an encounter note. Existing medication families lack exact clock-time extraction and discrepancy scoring.",
+    "current_support": "partial",
+    "candidate_question": "From the signed neurology note and linked medication records, recover each documented clock time and dose for the movement-disorder regimen. Separate reported use from prescribed instructions and flag conflicts."
+  },
+  {
+    "source_id": "use-the-documented-caregiver-relationship-in-notes",
+    "source_index": 169,
+    "topic_label": "Caregiver terminology substitution",
+    "task_kind": "note_edit",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "structured",
+    "suggested_fhir_resources": [
+      "RelatedPerson",
+      "DocumentReference"
+    ],
+    "adaptation_notes": "This is a conditional wording replacement rather than a new evidence question. The generated contact can be unnamed as a relationship, so its existence does not establish kinship.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "procedure-note-format-with-outcomes-and-complicati",
+    "source_index": 170,
+    "topic_label": "Procedure documentation assembly",
+    "task_kind": "note_edit",
+    "fit": "needs_new_data",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "Procedure",
+      "MedicationAdministration",
+      "DocumentReference",
+      "Device"
+    ],
+    "adaptation_notes": "Attempts, device specifics, sedation timing, verification and tolerance require the actual procedural record or conversation. Generic resource support does not supply these events or justify completion claims.",
+    "current_support": "new_family",
+    "candidate_question": null
+  },
+  {
+    "source_id": "behavioral-health-summary-mental-status-and-interv",
+    "source_index": 171,
+    "topic_label": "Youth session documentation",
+    "task_kind": "note_edit",
+    "fit": "needs_new_data",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Observation",
+      "CarePlan"
+    ],
+    "adaptation_notes": "Current school supports, mental-status observations and session interventions require encounter evidence. Historical notes cannot establish today’s examination or newly discussed teaching.",
+    "current_support": "new_family",
+    "candidate_question": null
+  },
+  {
+    "source_id": "reorganize-ot-evaluation-findings-education-assess",
+    "source_index": 172,
+    "topic_label": "Occupational evaluation rewrite",
+    "task_kind": "note_edit",
+    "fit": "needs_new_data",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Observation",
+      "CarePlan",
+      "Goal"
+    ],
+    "adaptation_notes": "Reorganization depends on an available evaluation and session teaching record. Statements about comprehension or benefit require explicit evidence rather than being inserted as template defaults.",
+    "current_support": "new_family",
+    "candidate_question": null
+  },
+  {
+    "source_id": "document-chronic-condition-management-in-the-a-and",
+    "source_index": 173,
+    "topic_label": "Documented chronic care actions",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P2",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Condition",
+      "Observation",
+      "MedicationRequest",
+      "ServiceRequest",
+      "DocumentReference",
+      "CarePlan"
+    ],
+    "adaptation_notes": "Changed objective: inventory already recorded monitoring and treatment actions by problem instead of constructing clinical documentation. Existing condition and result tasks supply primitives, but management attribution is new.",
+    "current_support": "partial",
+    "candidate_question": "At the selected follow-up encounter, for each chronic problem actually addressed, what measurements, testing, treatment actions and specialist responsibilities were recorded? Cite the corresponding chart evidence."
+  },
+  {
+    "source_id": "surgical-risk-discussions-and-postoperative-date-d",
+    "source_index": 174,
+    "topic_label": "Surgical discussion evidence",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P1",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Procedure",
+      "DocumentReference",
+      "CarePlan"
+    ],
+    "adaptation_notes": "Changed objective: retrieve performed dates and explicitly recorded consent discussions. Exclude inventing risks or using a note-writing instruction as evidence that counseling occurred; the surgical family needs authored gold.",
+    "current_support": "new_family",
+    "candidate_question": "For the operation under review, retrieve the confirmed performance date and any signed preoperative discussion recording its purpose, alternatives or risks. Identify absent documentation and distinguish planned from completed surgery."
+  },
+  {
+    "source_id": "chronic-condition-preventive-care-and-functional-s",
+    "source_index": 175,
+    "topic_label": "Multimorbidity visit evidence",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P2",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Observation",
+      "Condition",
+      "MedicationStatement",
+      "MedicationRequest",
+      "DiagnosticReport",
+      "DocumentReference",
+      "CarePlan",
+      "RelatedPerson"
+    ],
+    "adaptation_notes": "Changed objective: assemble dated results and recorded management context. Remove preset targets, diagnosis assignment and recommendation generation. Existing lab and medication primitives cover part of a much broader summary contract.",
+    "current_support": "partial",
+    "candidate_question": "Prepare a dated evidence inventory for the follow-up: latest blood pressure and lipid results, renal measurements over time, recorded echocardiographic findings, medication barriers, screening completion and functional support needs. Flag unavailable information and cite clinician-stated plans separately."
+  },
+  {
+    "source_id": "oncology-treatment-history-timeline-in-hpi",
+    "source_index": 176,
+    "topic_label": "Oncologic intervention ledger",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P1",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Condition",
+      "Procedure",
+      "MedicationAdministration",
+      "MedicationRequest",
+      "DiagnosticReport",
+      "DocumentReference"
+    ],
+    "adaptation_notes": "Changed objective: retrieve a sourced treatment chronology rather than insert prose into the HPI. Oncology-specific modalities, recurrence linkage and complications are not an existing task family.",
+    "current_support": "new_family",
+    "candidate_question": "Across the accessible cancer records, list dated surgery and systemic or radiation therapy events, followed by any recorded recurrence or treatment complication. Keep planned, started and completed interventions distinct."
+  },
+  {
+    "source_id": "family-meeting-note-with-decisions-and-next-steps",
+    "source_index": 177,
+    "topic_label": "Family conference reconstruction",
+    "task_kind": "note_edit",
+    "fit": "needs_new_data",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Communication",
+      "CarePlan",
+      "RelatedPerson"
+    ],
+    "adaptation_notes": "The source is an actual meeting discussion, including questions, decisions and action owners. Without the meeting record, prior chart facts do not establish the family’s present preferences or agreements.",
+    "current_support": "new_family",
+    "candidate_question": null
+  },
+  {
+    "source_id": "document-stated-perc-negative-assessment-and-avail",
+    "source_index": 178,
+    "topic_label": "Attributed ruleout assessment",
+    "task_kind": "decision_support",
+    "fit": "retrieval_adaptation",
+    "priority": "P2",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Observation",
+      "Encounter",
+      "Condition"
+    ],
+    "adaptation_notes": "Changed objective: recover the clinician’s recorded rule-out assessment and explicitly documented supporting findings from a signed ED note. Do not compute a rule or fill absent components with presumed normal values.",
+    "current_support": "new_family",
+    "candidate_question": "For the selected emergency encounter, retrieve the clinician-attributed pulmonary embolism rule-out statement and its recorded supporting vital signs and history findings. List conflicting or undocumented components without independently assigning a result."
+  },
+  {
+    "source_id": "cgm-interpretation-in-diabetes-notes",
+    "source_index": 179,
+    "topic_label": "Glucose report attribution",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P1",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "DiagnosticReport",
+      "DocumentReference",
+      "Observation"
+    ],
+    "adaptation_notes": "Changed objective: retrieve the reporting interval and clinician-authored findings from an accessible saved source. Do not assume an external report exists or infer an interpretation from device use; CGM evidence needs new fixtures.",
+    "current_support": "new_family",
+    "candidate_question": "What reporting window and clinician-authored glucose-monitor findings appear in the most recent accessible report or signed visit note? Cite the source and report when the interpretation itself is unavailable."
+  },
+  {
+    "source_id": "summarize-chronic-disease-control-and-treatment-re",
+    "source_index": 180,
+    "topic_label": "Chronic illness course",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P1",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Observation",
+      "Condition",
+      "MedicationStatement",
+      "MedicationRequest",
+      "DocumentReference"
+    ],
+    "adaptation_notes": "Changed objective: retrieve serial measurements and attributed statements about response or adherence. The lab-trend family supports measurements only; achievement of goals must come from explicit documented targets and clinician assessment.",
+    "current_support": "partial",
+    "candidate_question": "Across the last three visits for the selected chronic problem, how did recorded measurements change, and what did clinicians or the patient explicitly report about treatment response, adherence and complications? Keep those attributions separate."
+  },
+  {
+    "source_id": "document-the-medication-titration-plan-week-by-wee",
+    "source_index": 181,
+    "topic_label": "Prescribed dose phase inventory",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P1",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "MedicationRequest",
+      "DocumentReference",
+      "CarePlan"
+    ],
+    "adaptation_notes": "Changed objective: recover the clinician-approved staged regimen from saved orders or notes. Medication linkage exists, but extracting dose phases and recognizing omitted steps requires new answer schemas; do not choose doses or intervals.",
+    "current_support": "partial",
+    "candidate_question": "From the signed medication plan, extract each documented dose phase with its start condition or date and intended endpoint. Which phases have an unspecified amount or duration? Cite the order or note without interpolating missing instructions."
+  },
+  {
+    "source_id": "neurocritical-care-attending-attestation-of-app-no",
+    "source_index": 182,
+    "topic_label": "Critical care attestation",
+    "task_kind": "artifact",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference"
+    ],
+    "adaptation_notes": "Attestation authorship and system-specific note arrangement depend on a clinician’s current examination and recorded statements. They are outside the query benchmark and cannot be validated by chart retrieval alone.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "hospital-medicine-problem-oriented-note-rules",
+    "source_index": 183,
+    "topic_label": "Inpatient note configuration",
+    "task_kind": "note_edit",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Observation"
+    ],
+    "adaptation_notes": "The task primarily sets tense, formatting and automatic content inclusion rules. Individual laboratory lookups are supported primitives, but enforcing this note style is not a benchmark evidence answer.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "upcoming-appointment-chart-summary-and-plan",
+    "source_index": 184,
+    "topic_label": "Previsit unresolved issues",
+    "task_kind": "synthesis",
+    "fit": "retrieval_adaptation",
+    "priority": "P1",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "Appointment",
+      "Encounter",
+      "Condition",
+      "Observation",
+      "MedicationStatement",
+      "MedicationRequest",
+      "ServiceRequest",
+      "CarePlan",
+      "DocumentReference"
+    ],
+    "adaptation_notes": "Changed objective: summarize chart context and previously assigned next steps, excluding a newly recommended care plan. Existing condition, medication and diagnostic retrieval cover part of the evidence; synthesis and pending-action completeness are new.",
+    "current_support": "partial",
+    "candidate_question": "Before the booked primary-care appointment, identify recent changes, unresolved results or orders, and follow-up actions that a clinician already assigned. Give the last documented plan and due date where present, without adding new management."
+  },
+  {
+    "source_id": "pediatric-developmental-history-and-visit-document",
+    "source_index": 185,
+    "topic_label": "Developmental evidence provenance",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P2",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Observation",
+      "RelatedPerson"
+    ],
+    "adaptation_notes": "Changed objective: extract developmental history from saved records rather than format a current evaluation. A new narrative family must distinguish informant reports, clinician observations and uncertainty without diagnosing.",
+    "current_support": "new_family",
+    "candidate_question": "Before the developmental consultation, retrieve dated communication, motor and social-development findings from available records. Separate family-reported milestones from clinician observations, and flag domains with no accessible evidence."
+  },
+  {
+    "source_id": "integrate-shared-decision-making-into-the-relevant",
+    "source_index": 186,
+    "topic_label": "Recorded treatment preferences",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P1",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "CarePlan"
+    ],
+    "adaptation_notes": "Changed objective: retrieve an existing decision discussion by problem, excluding note reorganization. Options, counseling, preferences and unresolved decisions require attributed narrative evidence, not inference from a selected treatment.",
+    "current_support": "new_family",
+    "candidate_question": "For the treatment choice recorded at the selected visit, what options and tradeoffs did the clinician document, what preferences did the patient express, and was a decision reached or deferred? Cite the discussion source."
+  },
+  {
+    "source_id": "therapy-note-formulation-interventions-and-follow",
+    "source_index": 187,
+    "topic_label": "Psychotherapy session composition",
+    "task_kind": "note_edit",
+    "fit": "needs_new_data",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "CarePlan"
+    ],
+    "adaptation_notes": "Client reports, therapist observations, diagnostic uncertainty and intervention response must come from the actual session. No corresponding live conversation is exposed by the benchmark.",
+    "current_support": "new_family",
+    "candidate_question": null
+  },
+  {
+    "source_id": "separate-concise-assessment-and-bulleted-plan",
+    "source_index": 188,
+    "topic_label": "Orthopedic prose arrangement",
+    "task_kind": "note_edit",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "DocumentReference"
+    ],
+    "adaptation_notes": "This changes section layout and wording of an existing note. It adds no independent chart evidence question or measurable retrieval objective.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "summarize-all-encounter-content-recorded-so-far",
+    "source_index": 189,
+    "topic_label": "Live encounter recap",
+    "task_kind": "synthesis",
+    "fit": "needs_new_data",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference"
+    ],
+    "adaptation_notes": "The target is the accumulating content of an ongoing recording. A frozen FHIR chart has no audio-buffer or partial-transcript mechanism, and cannot establish completeness of that recap.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "document-patient-caregiving-in-hpi-and-a-and-p",
+    "source_index": 190,
+    "topic_label": "Patient caregiving burden",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P2",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Observation"
+    ],
+    "adaptation_notes": "Changed objective: extract recorded caregiving responsibilities and any attributed burden or agreed support actions. The patient’s role as caregiver must not be confused with the chart’s designated contact; a new narrative family is needed.",
+    "current_support": "new_family",
+    "candidate_question": "Which signed records state that this patient cares for a relative, what responsibilities and strain did the patient report, and what support actions were documented? Return no documented evidence when the accessible notes are silent."
+  },
+  {
+    "source_id": "organize-attending-a-and-p-by-system-with-neurolog",
+    "source_index": 191,
+    "topic_label": "Organ system ordering",
+    "task_kind": "note_edit",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "DocumentReference"
+    ],
+    "adaptation_notes": "This is an ordering and brevity preference for an attestation. It does not define a new chart question, and record retrieval cannot validate the author’s personal attestation.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "document-declined-treatment-as-patient-preference",
+    "source_index": 192,
+    "topic_label": "Preference wording substitution",
+    "task_kind": "note_edit",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "DocumentReference"
+    ],
+    "adaptation_notes": "The task prescribes a phrase for an already known decision. It is a stylistic rewrite rather than retrieval of the decision, reason or source.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "pt-assessment-functional-goals-and-next-visit-plan",
+    "source_index": 193,
+    "topic_label": "Rehabilitation target generation",
+    "task_kind": "note_edit",
+    "fit": "needs_new_data",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Observation",
+      "CarePlan",
+      "Goal"
+    ],
+    "adaptation_notes": "A session assessment, exercise rationale, prognosis and new time-bound goals need clinician-authored findings and decisions. Existing Goal resources do not authorize inventing targets or asserting expected benefit.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "add-lifestyle-social-and-functional-context-to-hpi",
+    "source_index": 194,
+    "topic_label": "Social function evidence",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P2",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Observation",
+      "RelatedPerson"
+    ],
+    "adaptation_notes": "Changed objective: collect existing lifestyle and functional facts from saved notes rather than populate a new HPI. Longitudinal attribution and current-versus-historical status need new gold evidence.",
+    "current_support": "new_family",
+    "candidate_question": "Before follow-up, what do the most recent accessible notes record about living situation, daily activities, work or substance use, and practical support? Include source dates and distinguish patient reports from observations."
+  },
+  {
+    "source_id": "clarify-follow-up-timing-and-patient-responsibilit",
+    "source_index": 195,
+    "topic_label": "Followup responsibility lookup",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P1",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "CarePlan",
+      "ServiceRequest",
+      "Task",
+      "DocumentReference",
+      "Communication"
+    ],
+    "adaptation_notes": "Changed objective: retrieve assigned actions, owners and timing already in the chart. Referral and Task workflows provide partial structure, but ambiguous narrative instructions require a new extraction contract; never invent deadlines.",
+    "current_support": "partial",
+    "candidate_question": "From the selected encounter’s plan and linked tasks, list the next actions, the responsible person or team, and the stated due date or interval. Identify instructions lacking a clear owner or time."
+  },
+  {
+    "source_id": "expand-hpi-with-prior-specialist-evaluations-proce",
+    "source_index": 196,
+    "topic_label": "Specialist record synthesis",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P1",
+    "evidence_mode": "mixed",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Procedure",
+      "DiagnosticReport",
+      "ServiceRequest"
+    ],
+    "adaptation_notes": "Changed objective: retrieve prior specialty evidence and recorded recommendations rather than expand prose. Referral/document discovery provides part of the path, while substantive cross-note synthesis and outside-record attribution remain new.",
+    "current_support": "partial",
+    "candidate_question": "For the issue prompting today’s referral, retrieve earlier specialist conclusions, completed procedures and their documented recommendations. Identify which outside reports are accessible and which are only mentioned in another note."
+  },
+  {
+    "source_id": "prioritize-anxiety-care-end-with-brief-h-pylori-tr",
+    "source_index": 197,
+    "topic_label": "Encounter topic emphasis",
+    "task_kind": "note_edit",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "DocumentReference"
+    ],
+    "adaptation_notes": "The request changes emphasis and ordering among visit topics. It supplies no independent evidence target, temporal scope or retrieval output contract.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "include-all-discussed-travel-exposure-and-environm",
+    "source_index": 198,
+    "topic_label": "Exposure history inventory",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P2",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Observation",
+      "Encounter"
+    ],
+    "adaptation_notes": "Changed objective: recover travel and exposure facts from saved clinical notes. Do not claim completeness of unrecorded dialogue or infer an exposure-related diagnosis; narrative dates and negation need a new family.",
+    "current_support": "new_family",
+    "candidate_question": "In records preceding the selected illness encounter, what destinations, travel dates and environmental or infectious exposure reports are documented? Preserve explicit denials, uncertain timing and the reporting source."
+  },
+  {
+    "source_id": "clarify-discussed-post-procedure-expectations-and",
+    "source_index": 199,
+    "topic_label": "Recorded recovery precautions",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P1",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "Procedure",
+      "DocumentReference",
+      "CarePlan"
+    ],
+    "adaptation_notes": "Changed objective: extract instructions already tied to a documented procedure, rather than generate postoperative counseling. The benchmark needs procedure-specific source notes and gold evidence for recovery expectations and escalation triggers.",
+    "current_support": "new_family",
+    "candidate_question": "For the completed procedure, retrieve the documented recovery expectations, activity instructions and symptoms that the treating team said should prompt contact or urgent review. Report when discharge instructions are unavailable."
+  },
+  {
+    "source_id": "add-psychosocial-history-compassionate-language-co",
+    "source_index": 200,
+    "topic_label": "Compassionate counseling rewrite",
+    "task_kind": "note_edit",
+    "fit": "needs_new_data",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "CarePlan"
+    ],
+    "adaptation_notes": "Expanded psychosocial and counseling content needs the actual encounter evidence; stylistic instructions cannot supply it. This is note authorship rather than a defined historical chart query.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "pull-in-the-right-knee-examination",
+    "source_index": 201,
+    "topic_label": "Private exam macro insertion",
+    "task_kind": "note_edit",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "DocumentReference"
+    ],
+    "adaptation_notes": "The clinician’s personal examination macro is not supplied or modeled. Inserting boilerplate is outside retrieval and cannot establish that its examination findings were observed.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "align-right-knee-exam-terminology-with-the-physica",
+    "source_index": 202,
+    "topic_label": "Private exam vocabulary alignment",
+    "task_kind": "note_edit",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "DocumentReference"
+    ],
+    "adaptation_notes": "This requires an unavailable clinician-specific lexicon and edits wording rather than retrieving a clinical fact. A template cannot substitute for an observed examination.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "clarify-note-explanations-for-trainee-readers",
+    "source_index": 203,
+    "topic_label": "Trainee oriented prose editing",
+    "task_kind": "note_edit",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "DocumentReference"
+    ],
+    "adaptation_notes": "Reader-oriented explanation and clarity editing are document-authoring functions, without an evidence retrieval target or current benchmark scoring contract.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "expand-primary-care-history-counseling-and-shared",
+    "source_index": 204,
+    "topic_label": "Comprehensive ambulatory authorship",
+    "task_kind": "note_edit",
+    "fit": "needs_new_data",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "CarePlan"
+    ],
+    "adaptation_notes": "Completing history, counseling and decision discussions depends on encounter content. The broad composition request lacks a finite chart-only evidence target and must not create counseling that is unrecorded.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "include-all-diet-history-in-the-hpi",
+    "source_index": 205,
+    "topic_label": "Dietary report retrieval",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P2",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Observation"
+    ],
+    "adaptation_notes": "Changed objective: retrieve documented dietary history with dates and attribution instead of populate a note. Existing nutrition-order discrepancy tasks do not establish actual intake or narrative dietary completeness.",
+    "current_support": "new_family",
+    "candidate_question": "Across recent accessible primary-care notes, what eating patterns, restrictions and food-access concerns did the patient report? Give dates and distinguish reported intake from prescribed nutrition orders."
+  },
+  {
+    "source_id": "add-smart-pt-goals-and-barriers-to-progress",
+    "source_index": 206,
+    "topic_label": "Functional target authorship",
+    "task_kind": "note_edit",
+    "fit": "needs_new_data",
+    "priority": "P3",
+    "evidence_mode": "transcript",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "Observation",
+      "CarePlan",
+      "Goal"
+    ],
+    "adaptation_notes": "The ambient session findings and patient priorities are unavailable, and selecting new therapeutic target values is outside retrieval. A future chart task could recover already approved goals, but should not generate them.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  },
+  {
+    "source_id": "add-goals-of-care-narrative-to-a-and-p-when-discus",
+    "source_index": 207,
+    "topic_label": "Documented care priorities",
+    "task_kind": "note_edit",
+    "fit": "retrieval_adaptation",
+    "priority": "P1",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "DocumentReference",
+      "CarePlan",
+      "RelatedPerson"
+    ],
+    "adaptation_notes": "Changed objective: retrieve explicit preferences and decision-maker information from signed chart records instead of author a session paragraph. Preserve conflicting dates and scope; privacy Consent fixtures do not establish resuscitation wishes.",
+    "current_support": "new_family",
+    "candidate_question": "As of the chart cutoff, which accessible records document the patient’s care priorities, resuscitation preference, chosen surrogate or palliative-care decisions? Identify the most recent statement, relevant documents and any unresolved conflicts without inferring preferences."
+  },
+  {
+    "source_id": "add-a-social-history-section-to-the-hpi",
+    "source_index": 208,
+    "topic_label": "History section insertion",
+    "task_kind": "note_edit",
+    "fit": "out_of_scope",
+    "priority": "P3",
+    "evidence_mode": "narrative",
+    "suggested_fhir_resources": [
+      "DocumentReference"
+    ],
+    "adaptation_notes": "The instruction only adds a section to an existing document. No requested fact set, source scope or independently assessable retrieval task is defined.",
+    "current_support": "outside_benchmark",
+    "candidate_question": null
+  }
+]
