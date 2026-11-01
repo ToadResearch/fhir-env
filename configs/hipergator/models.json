@@ -1,6 +1,7 @@
 {
   "gpt-oss-20b": {
     "model": "openai/gpt-oss-20b",
+    "ignore_patterns": ["original/*", "metal/*"],
     "serve_args": ["--tool-call-parser", "openai", "--enable-auto-tool-choice"],
     "sampling": {"temperature": 1.0, "top_p": 0.95, "reasoning_effort": "medium"}
   },

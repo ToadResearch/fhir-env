@@ -161,8 +161,14 @@ def main():
     api = HfApi()
     model_id = plan["profile"]["model"]
     revision = api.model_info(model_id, revision=plan["revision"]).sha
+    # Presets can skip weight copies vLLM never loads (gpt-oss original/, metal/).
     model = Path(
-        snapshot_download(model_id, revision=revision, cache_dir=cache / "hub")
+        snapshot_download(
+            model_id,
+            revision=revision,
+            cache_dir=cache / "hub",
+            ignore_patterns=plan["profile"].get("ignore_patterns"),
+        )
     )
     assets = {}
     if plan["profile"].get("template_model"):

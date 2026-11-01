@@ -58,6 +58,8 @@ def test_current_presets(modules, tmp_path, preset, model, parser):
     assert "--nv" in command and "--enable-auto-tool-choice" in command
     assert command[command.index("--tensor-parallel-size") + 1] == "1"
     assert "prime-rl" not in " ".join(command)
+    if preset == "gpt-oss-20b":
+        assert cfg["profile"]["ignore_patterns"] == ["original/*", "metal/*"]
     if preset == "lfm2-5-24b-a2b":
         assert "--no-enable-prefix-caching" in command
         assert "--enable-prefix-caching" not in command

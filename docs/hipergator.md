@@ -368,6 +368,8 @@ archive has been opened and its rollouts reviewed.
 ## Cache retention and validation
 
 Models are reused in `.hpg-cache/models/` and the SIF in `.hpg-cache/images/`.
+A preset's `ignore_patterns` skips checkpoint files vLLM never loads; GPT-OSS
+omits its 26 GB `original/` and `metal/` copies.
 `--delete-model-after` uses a campaign-owned model cache and deletes only that
 cache in the dependent CPU finalizer; traces, revisions and hashes stay. Shared
 caches are never purged. No adapters are produced because these are evaluations.
