@@ -1,0 +1,55 @@
+#!/bin/bash
+# Generic SLURM template for prime-rl LoRA RL training with `rl_watchdog.py`.
+# Copy into `local/` and replace `<YOUR_*>` placeholders with your cluster's values.
+
+#SBATCH --job-name=fhir-rl-lora
+#SBATCH --account=<YOUR_ACCOUNT>
+#SBATCH --partition=<YOUR_PARTITION>
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=16
+#SBATCH --mem=128G
+#SBATCH --gres=<YOUR_GPU_SPEC>
+#SBATCH --time=24:00:00
+#SBATCH --output=<YOUR_LOG_DIR>/%x-%j.out
+#SBATCH --error=<YOUR_LOG_DIR>/%x-%j.err
+
+set -euo pipefail
+
+FHIR_ENV_ROOT="${FHIR_ENV_ROOT:?Set FHIR_ENV_ROOT to your fhir-env repository root}"
+RL_CONFIG="${RL_CONFIG:?Set RL_CONFIG to your prime-rl TOML config file}"
+OUT_DIR="${OUT_DIR:?Set OUT_DIR to the training output directory}"
+
+PYTHON_BIN="${PYTHON_BIN:-python3}"
+FHIR_BIN_DIR="${FHIR_BIN_DIR:-${FHIR_ENV_ROOT}/rust/fhir-env-rs/target/release}"
+SCRIPTS_DIR="${FHIR_ENV_ROOT}/rust/fhir-env-rs/scripts"
+
+mkdir -p "${OUT_DIR}"
+export PYTHONPATH="${FHIR_ENV_ROOT}/rust/fhir-env-rs/python:${FHIR_BIN_DIR}:${SCRIPTS_DIR}:${PYTHONPATH:-}"
+export FHIR_ENV_RS_LIB_DIR="${FHIR_BIN_DIR}"
+export FHIR_BIN="${FHIR_BIN_DIR}/fhir"
+export FHIR_SERVER_BIN="${FHIR_BIN_DIR}/fhir-env-server"
+export FHIR_SANDBOX_INIT_BIN="${FHIR_BIN_DIR}/fhir-sandbox-init"
+
+cleanup() {
+  [[ -n "${WATCHDOG_PID:-}" ]] && kill "${WATCHDOG_PID}" 2>/dev/null || true
+  [[ -n "${RL_PID:-}" ]] && kill "${RL_PID}" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+echo "[fhir-rl-lora] Launching prime-rl with ${RL_CONFIG}..."
+"${PYTHON_BIN}" -m prime_rl.rl @ "${RL_CONFIG}" \
+  --output-dir "${OUT_DIR}" \
+  > "${OUT_DIR}/prime_rl.log" 2>&1 &
+RL_PID=$!
+
+echo "[fhir-rl-lora] Starting rl_watchdog.py monitoring PID ${RL_PID}..."
+"${PYTHON_BIN}" "${SCRIPTS_DIR}/rl_watchdog.py" \
+  --run-dir "${OUT_DIR}" \
+  --signal-pid "${RL_PID}" \
+  --watch-pid "${RL_PID}" \
+  > "${OUT_DIR}/watchdog.log" 2>&1 &
+WATCHDOG_PID=$!
+
+wait "${RL_PID}"
+echo "[fhir-rl-lora] Training completed -> ${OUT_DIR}"

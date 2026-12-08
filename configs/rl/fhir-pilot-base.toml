@@ -1,0 +1,145 @@
+# Shared FHIR Query RL pilot recipe; every model overlay reuses it.
+#
+# Target: prime-rl main @ 4e94a8616558d99f9a39d6a1facbadbfe6233e86 (2026-11-01), e.g. the
+# image ghcr.io/primeintellect-ai/prime-rl:commit-4e94a8616
+# (OCI index sha256:488fb2565bc7b48940dc6a7085f4c5ee3369d6ef8d98389c32e0de92327a756d).
+# Key names follow that commit; prime-rl v0.10.0 uses some older names, so dry-run first.
+# Prerequisite: the FHIR environment has been ported to verifiers 0.4.x
+# (fhir_locked_harness) and is importable in the training interpreter.
+#
+# Launch inside the GPU job, after CPU preparation (offline; ports chosen at runtime):
+#   rl @ configs/rl/fhir-pilot-base.toml @ configs/rl/gpt-oss-20b.toml \
+#     --model.name "$MODEL_DIR" --output-dir "$RUN_ROOT" --run.name "$RUN_NAME" \
+#     --inference.server.port "$P1" --inference.backend-port "$P2" \
+#     --orchestrator.model.client.base-url "http://localhost:$P1/v1"
+# Validate the composed config on a CPU node with the same command plus --dry-run.
+
+max_steps = 200
+# One merged multi-turn trajectory per sample; keep equal to inference max_model_len.
+seq_len = 32768
+
+[deployment]
+# Single node, no colocation: override inference/trainer GPU allocation for your hardware.
+num_infer_gpus = 1
+num_train_gpus = 1
+
+[inference] # rl launches vLLM (data parallel over the inference GPUs, TP1); see model overlays
+
+[trainer.model.lora]
+# Expert LoRA requires rank (and expert dims) divisible by 8.
+# Default target_modules: q/k/v/o, gate/up/down, MoE experts, Nemotron latent projections.
+rank = 16
+alpha = 32
+dropout = 0.0
+
+[trainer.model.ac] # full activation checkpointing (prime-rl default, explicit here)
+
+[trainer.optim]
+# 30x prime-rl's full-fine-tuning default (1e-6). LoRA's optimum is 10-15x full fine-tuning
+# for short runs ("LoRA Without Regret"), and a gpt-oss-20b LoRA search-RL run barely moved at
+# 1e-5 but did best at 1e-4. This is the middle of that range; IPO masks oversized updates.
+lr = 3e-5
+weight_decay = 0.0
+max_norm = 1.0
+
+[trainer.scheduler]
+type = "linear"
+warmup_steps = 10
+decay_steps = 0
+
+[trainer.loss]
+# prime-rl default since v0.10.0: IPO trust region, no KL term.
+type = "ipo"
+eps = 0.3
+
+[orchestrator]
+batch_size = 128   # samples (rollouts) per trainer step = 16 tasks x group 8
+max_staleness = 4  # tighter than the default 8; watch staleness/token/masked
+
+[orchestrator.concurrency]
+initial_inflight = 96
+# Each in-flight episode holds a harness process and its chart store, about 0.5 GB of host
+# memory. Adjust max_inflight to fit your host RAM budget.
+max_inflight = 128
+
+[orchestrator.train]
+group_size = 8
+
+[orchestrator.train.algo]
+type = "grpo"      # advantage = reward - group mean (no std scaling)
+
+[orchestrator.train.sampling]
+# Untruncated sampling: no top-p/top-k, so no sampling-mask replay is involved.
+temperature = 1.0
+max_completion_tokens = 4096   # per model turn
+
+[[orchestrator.train.source]]
+name = "fhir-train"
+select.shuffle = true
+select.seed = 17
+# Reject groups with no learning signal and sample again to fill the batch.
+curriculum = { gates = { zero_advantage = { type = "advantage_range" } } }
+env.taskset.id = "fhir-query-rl"
+env.taskset.data_dir = "data/synthetic-hospital-v0.4.0"
+env.taskset.split = "train"
+env.taskset.max_depth = 5
+# Optional filters: env.taskset.families = [...], env.taskset.crud = "U", env.taskset.discovery_variants = true
+env.taskset.task.reward_mode = "graded"  # strict success = 1.0; verified partial credit <= 0.5
+env.taskset.task.answer_mode = "json_or_fence"
+env.taskset.task.interface = "v0.5"   # object-valued tool arguments; field names track the installed env version
+env.taskset.task.tool_profile = "raw"
+env.taskset.task.query_mode = "rest"
+env.taskset.task.max_calls = 40
+env.agent.harness.id = "fhir-locked-harness"  # ported harness; "null" would uv-bootstrap from PyPI on the GPU node
+env.agent.runtime.type = "subprocess"
+env.agent.max_turns = 20
+env.agent.timeout.rollout = 1800
+
+[orchestrator.eval]
+interval = 25            # plus the step-0 baseline (skip_first_step = false)
+skip_first_step = false
+
+[orchestrator.eval.sampling]
+# Match the model's evaluation preset (configs/eval/models.json); overlays may override.
+temperature = 1.0
+top_p = 0.95
+max_completion_tokens = 4096
+
+[[orchestrator.eval.source]]
+name = "fhir-dev"
+env.taskset.id = "fhir-query-rl"
+env.taskset.data_dir = "data/synthetic-hospital-v0.4.0"
+env.taskset.split = "dev"
+env.taskset.max_depth = 5
+# The families94 cohort from configs/eval/cohorts.json: 2 dev tasks per family, 1 rollout each in-run.
+env.taskset.per_family = 2
+env.taskset.max_examples = 94
+env.taskset.task.reward_mode = "strict"  # eval avg@1 = strict success; graded metrics still logged
+env.taskset.task.answer_mode = "json_or_fence"
+env.taskset.task.interface = "v0.5"
+env.taskset.task.tool_profile = "raw"
+env.taskset.task.query_mode = "rest"
+env.taskset.task.max_calls = 40
+env.agent.harness.id = "fhir-locked-harness"
+env.agent.runtime.type = "subprocess"
+env.agent.max_turns = 20
+env.agent.timeout.rollout = 1800
+
+# No [ckpt]: prime-rl checkpoints hold the full FP32 model, frozen base weights included
+# (~84 GB for GPT-OSS 20B), and staging one used ~54 GB of shared memory, which OOM-killed the
+# smoke. The LoRA adapter is published every step, so checkpoints remain compact.
+
+[monitors]
+prime = "None"   # the Prime platform monitor is on by default and needs PRIME_API_KEY
+
+[monitors.wandb]
+# Shared trainer/orchestrator W&B run; cannot be offline. Pass --no-monitors.wandb if the
+# GPU node has no outbound network, and upload monitors/file/metrics.jsonl from the CPU finisher.
+project = "fhir-query-rl"
+
+[env_vars]
+HF_HUB_OFFLINE = "1"
+TRANSFORMERS_OFFLINE = "1"
+HF_DATASETS_OFFLINE = "1"
+TOKENIZERS_PARALLELISM = "false"
+PRIME_RUNS_MODE = "disabled"

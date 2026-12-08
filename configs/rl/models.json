@@ -1,0 +1,14 @@
+{
+  "gpt-oss-20b": {
+    "checkpoint": "unsloth/gpt-oss-20b-BF16",
+    "revision": "5a6fe4c0c1a86147cb9dc1bb99486e61d12a3c9e",
+    "overlay": "configs/rl/gpt-oss-20b.toml",
+    "eval_preset": "gpt-oss-20b"
+  },
+  "nemotron-3-5-lightning": {
+    "checkpoint": "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16",
+    "revision": "a9904d24bcc1d289a1950fa9d2b978c47cf903b9",
+    "overlay": "configs/rl/nemotron-3-5-lightning.toml",
+    "eval_preset": "nemotron-3-5-lightning"
+  }
+}

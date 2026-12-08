@@ -6,7 +6,7 @@ __pycache__/
 sources/
 artifacts/
 data/
-# Generated full benchmark packaged for local/Prime use; retain small pilot fixtures.
+# Generated full benchmark datasets; retain small pilot fixtures only.
 training_data/
 .training-data-*/
 .prime/
@@ -15,6 +15,27 @@ dist/
 .env.*
 !.env.example
 outputs/
-.hpg-cache/
+.cache/
 *.log
 .DS_Store
+
+# Local private/HPC scripts, cluster backups, reports, papers, and prototype apps
+/local/
+/reports/
+.claude/
+apps/
+
+# LaTeX / PDF documents (keep locally, never commit to GitHub)
+*.pdf
+*.tex
+*.bib
+*.bbl
+*.aux
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# Rust build outputs
+rust/fhir-env-rs/target/
+rust/fhir-env-rs/Cargo.lock

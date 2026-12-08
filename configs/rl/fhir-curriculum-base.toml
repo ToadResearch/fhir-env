@@ -1,0 +1,258 @@
+# Family-tier curriculum recipe: fhir-pilot-base.toml with the single uniform train source
+# split into five, whose sampling ratios move through a schedule during the run
+# (configs/rl/curricula/*.json, applied at runtime through prime-rl's live config API).
+#
+# Why: in the uniform GPT-OSS pilot (2026-11-02) the share of groups with any learning
+# signal fell from 89% to 64% by step 100 as families were mastered, while two families
+# stayed at 0% strict success. Tiers come from that pilot's first 3,000 training rollouts
+# (train split only, so dev evaluations stay clean):
+#   easy      strict success >= 0.85 at the start
+#   hard      <= 0.15 at the start
+#   frontier  everything in between
+# The schedule starts on the frontier and shifts weight to the hard tier and the clinical
+# tiers; easy families keep a small share so they are not forgotten.
+#
+#   rl @ configs/rl/fhir-curriculum-base.toml @ configs/rl/gpt-oss-20b.toml ...
+# Everything outside the train/eval sources and [orchestrator.control] matches the pilot.
+
+max_steps = 200
+seq_len = 32768
+
+[deployment]
+# Override with --deployment.num-infer-gpus / --deployment.num-train-gpus for your hardware.
+num_infer_gpus = 1
+num_train_gpus = 1
+
+[inference]
+
+[trainer.model.lora]
+rank = 16
+alpha = 32
+dropout = 0.0
+
+[trainer.model.ac]
+
+[trainer.optim]
+lr = 3e-5
+weight_decay = 0.0
+max_norm = 1.0
+
+[trainer.scheduler]
+type = "linear"
+warmup_steps = 10
+decay_steps = 0
+
+[trainer.loss]
+type = "ipo"
+eps = 0.3
+
+[orchestrator]
+batch_size = 128
+max_staleness = 4
+
+[orchestrator.control]
+# Live config API for the curriculum schedule; pass a free port at runtime.
+host = "127.0.0.1"
+
+[orchestrator.concurrency]
+initial_inflight = 96
+max_inflight = 128
+
+[orchestrator.train]
+group_size = 8
+
+[orchestrator.train.algo]
+type = "grpo"
+
+[orchestrator.train.sampling]
+temperature = 1.0
+max_completion_tokens = 4096
+
+# Ratios below are the schedule's first stage; the run starts there without an update.
+[[orchestrator.train.source]]
+name = "workflow-frontier"
+ratio = 1.0
+select.shuffle = true
+select.seed = 17
+curriculum = { gates = { zero_advantage = { type = "advantage_range" } } }
+env.taskset.id = "fhir-query-rl"
+env.taskset.data_dir = "data/synthetic-hospital-v0.4.0"
+env.taskset.split = "train"
+env.taskset.max_depth = 5
+env.taskset.families = [
+  "patient_declines_appointment", "home_equipment_handoff", "referral_loop_closure",
+  "episode_delete_duplicate", "documented_conditions", "nursing_observation_and_visit_close",
+  "episode_medication_handoff", "message_followup", "corrected_result_provenance",
+  "records_release_scope_review", "episode_lab_followup", "cancel_referral",
+  "delete_duplicate_draft", "verified_contact_change", "immunization_error_correction",
+  "delete_unsubmitted_duplicate_claim", "duplicate_charge_correction",
+  "cancel_visit_release_capacity", "episode_lab_result", "refill_request_routing",
+  "reported_allergy_with_uncertainty", "latest_result", "longitudinal_lab_trend",
+  "document_availability", "specimen_recollection_request", "transfer_packet_search",
+  "correct_erroneous_result", "date_specific_eligibility", "outside_immunization_documentation",
+  "documented_home_medications", "review_similar_orders", "nutrition_order_discrepancy",
+]
+env.taskset.task.reward_mode = "graded"
+env.taskset.task.answer_mode = "json_or_fence"
+env.taskset.task.interface = "v0.5"
+env.taskset.task.tool_profile = "raw"
+env.taskset.task.query_mode = "rest"
+env.taskset.task.max_calls = 40
+env.agent.harness.id = "fhir-locked-harness"
+env.agent.runtime.type = "subprocess"
+env.agent.max_turns = 20
+env.agent.timeout.rollout = 1800
+
+[[orchestrator.train.source]]
+name = "workflow-hard"
+ratio = 0.15
+select.shuffle = true
+select.seed = 17
+curriculum = { gates = { zero_advantage = { type = "advantage_range" } } }
+env.taskset.id = "fhir-query-rl"
+env.taskset.data_dir = "data/synthetic-hospital-v0.4.0"
+env.taskset.split = "train"
+env.taskset.max_depth = 5
+env.taskset.families = [
+  "episode_eligibility", "medication_supply_vs_administration", "prior_auth_evidence",
+  "reschedule_with_slot_release", "record_transfer_transmission",
+  "acknowledgement_and_task_completion", "coverage_change", "episode_cancel_appointment",
+]
+env.taskset.task.reward_mode = "graded"
+env.taskset.task.answer_mode = "json_or_fence"
+env.taskset.task.interface = "v0.5"
+env.taskset.task.tool_profile = "raw"
+env.taskset.task.query_mode = "rest"
+env.taskset.task.max_calls = 40
+env.agent.harness.id = "fhir-locked-harness"
+env.agent.runtime.type = "subprocess"
+env.agent.max_turns = 20
+env.agent.timeout.rollout = 1800
+
+[[orchestrator.train.source]]
+name = "workflow-easy"
+ratio = 0.1
+select.shuffle = true
+select.seed = 17
+curriculum = { gates = { zero_advantage = { type = "advantage_range" } } }
+env.taskset.id = "fhir-query-rl"
+env.taskset.data_dir = "data/synthetic-hospital-v0.4.0"
+env.taskset.split = "train"
+env.taskset.max_depth = 5
+env.taskset.families = [
+  "ambiguous_identity", "interpreter_handoff", "delete_unsent_release_draft",
+  "medication_reconciliation", "imaging_report_linkage", "coverage_lookup", "linked_report",
+]
+env.taskset.task.reward_mode = "graded"
+env.taskset.task.answer_mode = "json_or_fence"
+env.taskset.task.interface = "v0.5"
+env.taskset.task.tool_profile = "raw"
+env.taskset.task.query_mode = "rest"
+env.taskset.task.max_calls = 40
+env.agent.harness.id = "fhir-locked-harness"
+env.agent.runtime.type = "subprocess"
+env.agent.max_turns = 20
+env.agent.timeout.rollout = 1800
+
+[[orchestrator.train.source]]
+name = "clinical"
+ratio = 0.1
+select.shuffle = true
+select.seed = 17
+curriculum = { gates = { zero_advantage = { type = "advantage_range" } } }
+env.taskset.id = "fhir-query-rl"
+env.taskset.data_dir = "data/clinical-v0.5.0"
+env.taskset.split = "train"
+env.taskset.max_depth = 5
+env.taskset.task.reward_mode = "graded"
+env.taskset.task.answer_mode = "json_or_fence"
+env.taskset.task.interface = "v0.5"
+env.taskset.task.tool_profile = "raw"
+env.taskset.task.query_mode = "rest"
+env.taskset.task.max_calls = 40
+env.agent.harness.id = "fhir-locked-harness"
+env.agent.runtime.type = "subprocess"
+env.agent.max_turns = 20
+env.agent.timeout.rollout = 1800
+
+[[orchestrator.train.source]]
+name = "clinical-hard"
+ratio = 0.2
+select.shuffle = true
+select.seed = 17
+curriculum = { gates = { zero_advantage = { type = "advantage_range" } } }
+env.taskset.id = "fhir-query-rl"
+env.taskset.data_dir = "data/clinical-hard-v0.6.0"
+env.taskset.split = "train"
+env.taskset.max_depth = 5
+env.taskset.task.reward_mode = "graded"
+env.taskset.task.answer_mode = "json_or_fence"
+env.taskset.task.interface = "v0.5"
+env.taskset.task.tool_profile = "raw"
+env.taskset.task.query_mode = "rest"
+env.taskset.task.max_calls = 40
+env.agent.harness.id = "fhir-locked-harness"
+env.agent.runtime.type = "subprocess"
+env.agent.max_turns = 20
+env.agent.timeout.rollout = 1800
+
+[orchestrator.eval]
+interval = 25
+skip_first_step = false
+
+[orchestrator.eval.sampling]
+temperature = 1.0
+top_p = 0.95
+max_completion_tokens = 4096
+
+[[orchestrator.eval.source]]
+name = "fhir-dev"
+env.taskset.id = "fhir-query-rl"
+env.taskset.data_dir = "data/synthetic-hospital-v0.4.0"
+env.taskset.split = "dev"
+env.taskset.max_depth = 5
+env.taskset.per_family = 2
+env.taskset.max_examples = 94
+env.taskset.task.reward_mode = "strict"
+env.taskset.task.answer_mode = "json_or_fence"
+env.taskset.task.interface = "v0.5"
+env.taskset.task.tool_profile = "raw"
+env.taskset.task.query_mode = "rest"
+env.taskset.task.max_calls = 40
+env.agent.harness.id = "fhir-locked-harness"
+env.agent.runtime.type = "subprocess"
+env.agent.max_turns = 20
+env.agent.timeout.rollout = 1800
+
+[[orchestrator.eval.source]]
+# The clinical_hard cohort (configs/eval/cohorts.json), 1 rollout each in-run.
+name = "clinical-hard-dev"
+env.taskset.id = "fhir-query-rl"
+env.taskset.data_dir = "data/clinical-hard-v0.6.0"
+env.taskset.split = "dev"
+env.taskset.max_depth = 5
+env.taskset.per_family = 8
+env.taskset.max_examples = 48
+env.taskset.task.reward_mode = "strict"
+env.taskset.task.answer_mode = "json_or_fence"
+env.taskset.task.interface = "v0.5"
+env.taskset.task.tool_profile = "raw"
+env.taskset.task.query_mode = "rest"
+env.taskset.task.max_calls = 40
+env.agent.harness.id = "fhir-locked-harness"
+env.agent.runtime.type = "subprocess"
+env.agent.max_turns = 20
+env.agent.timeout.rollout = 1800
+
+[monitors]
+prime = "None"
+
+[monitors.wandb]
+project = "fhir-query-rl"
+
+[env_vars]
+HF_HUB_OFFLINE = "1"
+TRANSFORMERS_OFFLINE = "1"
+HF_DATASETS_OFFLINE = "1"
+TOKENIZERS_PARALLELISM = "false"
+PRIME_RUNS_MODE = "disabled"

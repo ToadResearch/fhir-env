@@ -90,7 +90,7 @@ def test_default_outputs_are_repository_relative(tmp_path, monkeypatch):
 
 
 def test_failed_campaign_without_rollouts_is_visible(tmp_path):
-    campaign = tmp_path / "hipergator" / "gptoss-failed"
+    campaign = tmp_path / "campaigns" / "gptoss-failed"
     (campaign / "evals").mkdir(parents=True)
     (campaign / "logs").mkdir()
     (campaign / "receipts").mkdir()
@@ -133,7 +133,7 @@ def test_native_output_contract_is_discoverable(tmp_path):
 
     from verifiers.v1.cli.output import output_path
 
-    campaign = tmp_path / "hipergator/campaign"
+    campaign = tmp_path / "campaigns/campaign"
     campaign.mkdir(parents=True)
     (campaign / "plan.json").write_text('{"preset":"gpt-oss-20b"}')
     native_dir = output_path(
@@ -180,7 +180,7 @@ async def test_refresh_reveals_first_rollout_for_empty_campaign(tmp_path):
 
 def test_viewer_interpreters_find_project_and_selected_external_campaign(tmp_path):
     repo = tmp_path / "repo"
-    standard = repo / "outputs" / "hipergator" / "standard-run"
+    standard = repo / "outputs" / "campaigns" / "standard-run"
     external = tmp_path / "external-run"
     for campaign in (standard, external):
         (campaign / "evals" / "model").mkdir(parents=True)
@@ -320,7 +320,7 @@ def test_loading_limits_are_explicit(tmp_path, monkeypatch):
 
 
 def test_discovers_all_slurm_models_without_scanning_campaign_runtime(tmp_path):
-    output = tmp_path / "outputs" / "hipergator"
+    output = tmp_path / "outputs" / "campaigns"
     expected = set()
     for preset in ("gpt-oss-20b", "glimmer", "k2-horizon-7b", "lfm2-5-24b-a2b"):
         campaign = output / f"four-model-dev-{preset}"

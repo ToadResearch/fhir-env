@@ -1,0 +1,17 @@
+[package]
+name = "fhir-py"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[lib]
+name = "fhir_env_rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+fhir-core = { path = "../fhir-core" }
+fhir-env-runtime = { path = "../fhir-env-runtime" }
+fhir-grader = { path = "../fhir-grader" }
+fhir-server = { path = "../fhir-server" }
+pyo3 = { version = "0.23", features = ["extension-module", "abi3-py39"] }
+serde_json = "1.0"

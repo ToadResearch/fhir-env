@@ -1,20 +1,54 @@
-"""Native local harness: run Verifiers' tool loop with the locked interpreter."""
+"""Native local harness: run Verifiers' chat tool loop with the locked interpreter.
 
+Verifiers 0.3.x ships the loop as ``harnesses/null/program.py``. Verifiers 0.4.x
+bundles it as ``CHAT_PROGRAM_SOURCE`` and its ``null`` harness installs the
+script's PEP 723 dependencies with ``uv sync --script``, which needs PyPI access.
+This harness writes the unchanged upstream program into the rollout runtime and
+runs it with ``sys.executable`` instead: no uv bootstrap and no network. The
+interpreter itself must provide the program's declared dependencies.
+"""
+
+import importlib.util
 import json
+import re
 import sys
-from pathlib import Path
 
+from pydantic import model_validator
 from verifiers.v1.configs.harness import HarnessConfig
 from verifiers.v1.dialects.chat import message_to_wire
 from verifiers.v1.harness import Harness
-from verifiers.v1.harnesses import null
-from verifiers.v1.runtimes.subprocess import SubprocessRuntime
+
+try:  # verifiers >= 0.4
+    from verifiers.v1.harnesses.utils.launch import CHAT_PROGRAM_SOURCE as PROGRAM
+    from verifiers.v1.runtimes.backends.subprocess import (
+        SubprocessBackend as LocalRuntime,
+    )
+except ImportError:  # verifiers 0.3.x
+    from verifiers.v1.harnesses.null.harness import PROGRAM_SOURCE as PROGRAM
+    from verifiers.v1.runtimes.subprocess import SubprocessRuntime as LocalRuntime
 
 __all__ = ["FhirLockedHarness"]
+
+# Distribution names in the program's PEP 723 header, e.g. "mcp==2.3.0" -> "mcp".
+DEPENDENCIES = [
+    re.split(r"[\s<>=!~;\[]", requirement, maxsplit=1)[0]
+    for requirement in json.loads(
+        re.search(r"^# dependencies = (\[.*\])$", PROGRAM, re.MULTILINE).group(1)
+    )
+]
 
 
 class FhirLockedHarnessConfig(HarnessConfig):
     id: str = "fhir-locked-harness"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _explicit_id(cls, data):
+        # 0.4.x re-resolves a harness config from its set fields only; an unset
+        # id there falls back to the "bash" harness.
+        if isinstance(data, dict) and not data.get("id"):
+            data = {**data, "id": "fhir-locked-harness"}
+        return data
 
 
 class FhirLockedHarness(Harness[FhirLockedHarnessConfig]):
@@ -25,12 +59,21 @@ class FhirLockedHarness(Harness[FhirLockedHarnessConfig]):
     NEEDS_CONTAINER = False
 
     async def setup(self, runtime):
-        if not isinstance(runtime, SubprocessRuntime):
+        # 0.4.x hands harnesses a Runtime view over the provisioned backend.
+        if not isinstance(getattr(runtime, "backend", runtime), LocalRuntime):
             raise TypeError(
                 "The locked FHIR harness requires the local subprocess runtime"
             )
-        if not Path(null.__file__).with_name("program.py").is_file():
-            raise RuntimeError("The locked Verifiers tool-loop program is missing")
+        missing = [
+            name
+            for name in DEPENDENCIES
+            if importlib.util.find_spec(name.replace("-", "_")) is None
+        ]
+        if missing:
+            raise RuntimeError(
+                f"{sys.executable} lacks the tool-loop dependencies "
+                + ", ".join(missing)
+            )
 
     async def launch(self, ctx, trace, runtime, endpoint, secret, mcp_urls, data):
         system_prompt, prompt = self.resolve_prompt(data)
@@ -61,9 +104,9 @@ class FhirLockedHarness(Harness[FhirLockedHarnessConfig]):
                 path, json.dumps([message_to_wire(m) for m in prompt]).encode()
             )
             args.append(f"--initial-messages-file={path}")
-        # CPU uv sync installs these dependencies. The upstream program is used
-        # unchanged; its PEP 723 installation path is deliberately not invoked.
-        return await runtime.run_program(
-            [sys.executable, str(Path(null.__file__).with_name("program.py")), *args],
-            self.config.resolved_env,
-        )
+        # One file per rollout, so a shared runtime never reads a half-written one.
+        program = f".vf-fhir-tool-loop-{trace.id}.py"
+        await runtime.write(program, PROGRAM.encode())
+        # 0.3.x runs the rollout's main program through run_program; 0.4.x has run.
+        run = getattr(runtime, "run_program", None) or runtime.run
+        return await run([sys.executable, program, *args], self.config.resolved_env)

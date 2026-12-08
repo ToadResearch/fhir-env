@@ -1,0 +1,29 @@
+# DRAFT / UNTESTED overlay: first pilot model. Use with fhir-pilot-base.toml.
+#   rl @ configs/rl/fhir-pilot-base.toml @ configs/rl/gpt-oss-20b.toml [@ configs/rl/smoke.toml] ...
+#
+# prime-rl trains GPT-OSS only from a BF16 checkpoint (MXFP4 originals are unsupported), using
+# FlashAttention 4 with attention sinks on SM90+ GPUs.
+# Checkpoint: unsloth/gpt-oss-20b-BF16 @ 5a6fe4c0c1a86147cb9dc1bb99486e61d12a3c9e (~42 GB).
+# Download it in the CPU prepare job and pass the local snapshot path as --model.name.
+# Our 2026-10-14 baseline served MXFP4 openai/gpt-oss-20b with JSON-string tool arguments.
+# The step-0 eval of this run is therefore the baseline that counts for this comparison.
+
+[model]
+name = "unsloth/gpt-oss-20b-BF16"
+
+[monitors.wandb]
+name = "gpt-oss-20b-fhir-pilot"
+
+[orchestrator.renderer]
+# The BF16 mirror is not in the renderer's automatic name map, so select Harmony explicitly.
+name = "gpt-oss"
+reasoning_effort = "medium"        # matches the evaluation preset
+auto_drop_analysis = false         # keep analysis in history so turns merge into one sample
+conversation_start_date = "2026-11-01"  # pin the Harmony preamble date for reproducibility
+
+[inference.vllm]
+max_model_len = 32768
+gpu_memory_utilization = 0.85
+# Parser auto-detection matches only ^openai/gpt-oss, so it misses the mirror and local paths.
+# The parser is used by the chat-completions online-eval path; training goes through the renderer.
+tool_call_parser = "openai"

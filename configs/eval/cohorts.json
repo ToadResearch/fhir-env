@@ -1,0 +1,66 @@
+{
+  "matched32": {
+    "description": "The 32-task dev cohort of the October 2026 baselines; paired comparisons across benchmark versions",
+    "data_dir": "data/synthetic-hospital-v0.4.0",
+    "split": "dev",
+    "num_examples": 32,
+    "rollouts_per_example": 10
+  },
+  "families94": {
+    "description": "Two dev tasks from each of the 47 families; family-balanced coverage",
+    "data_dir": "data/synthetic-hospital-v0.4.0",
+    "split": "dev",
+    "per_family": 2,
+    "num_examples": 94,
+    "rollouts_per_example": 3
+  },
+  "clinical": {
+    "description": "Clinician-phrased discovery tasks compiled from the same frozen charts",
+    "data_dir": "data/clinical-v0.5.0",
+    "split": "dev",
+    "per_family": 8,
+    "num_examples": 40,
+    "rollouts_per_example": 3
+  },
+  "rft_workflow": {
+    "description": "Train-split sampling for rejection-sampling self-distillation: 24 tasks from each of the 47 workflow families, 2 rollouts. Never a reporting cohort",
+    "data_dir": "data/synthetic-hospital-v0.4.0",
+    "split": "train",
+    "per_family": 24,
+    "num_examples": 1128,
+    "rollouts_per_example": 2
+  },
+  "rft_clinical": {
+    "description": "Train-split sampling for self-distillation: 60 tasks from each of the 5 clinical families, 2 rollouts. Never a reporting cohort",
+    "data_dir": "data/clinical-v0.5.0",
+    "split": "train",
+    "per_family": 60,
+    "num_examples": 300,
+    "rollouts_per_example": 2
+  },
+  "rft_clinical_hard": {
+    "description": "Train-split sampling for self-distillation: 60 tasks from each of the 6 clinical-hard families, 2 rollouts. Never a reporting cohort",
+    "data_dir": "data/clinical-hard-v0.6.0",
+    "split": "train",
+    "per_family": 60,
+    "num_examples": 360,
+    "rollouts_per_example": 2
+  },
+  "sft_heldout6": {
+    "description": "Six workflow families left out of the held-out SFT set (sft-v0.2-heldout6); 8 dev tasks each, to measure transfer to unseen workflows",
+    "data_dir": "data/synthetic-hospital-v0.4.0",
+    "split": "dev",
+    "families": ["cancel_referral", "documented_conditions", "immunization_error_correction", "longitudinal_lab_trend", "transfer_packet_search", "verified_contact_change"],
+    "per_family": 8,
+    "num_examples": 48,
+    "rollouts_per_example": 3
+  },
+  "clinical_hard": {
+    "description": "The harder clinician tier (0.6.0-clinical-hard): deeper chains, panels, joins and absence proofs over the same charts",
+    "data_dir": "data/clinical-hard-v0.6.0",
+    "split": "dev",
+    "per_family": 8,
+    "num_examples": 48,
+    "rollouts_per_example": 3
+  }
+}

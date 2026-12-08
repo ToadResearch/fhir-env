@@ -1,0 +1,31 @@
+# Minimal smoke overlay (1 inference + 1 trainer) for 5 steps.
+# Put it last so its values win:
+#   rl @ configs/rl/fhir-pilot-base.toml @ configs/rl/gpt-oss-20b.toml @ configs/rl/smoke.toml ...
+# Purpose: prove that the environment port, renderer bridging, LoRA adapter hot-swap, rewards
+# and online eval all work. It is not meant to show learning.
+
+max_steps = 5
+seq_len = 16384
+
+[deployment]
+num_infer_gpus = 1
+num_train_gpus = 1
+
+[orchestrator]
+batch_size = 32       # 8 tasks x group 4
+
+[orchestrator.train]
+group_size = 4
+
+[orchestrator.concurrency]
+initial_inflight = 32
+max_inflight = 64
+
+[orchestrator.eval]
+interval = 5          # evals at step 0 and step 5
+
+[orchestrator.eval.select]
+limit = 16            # applied after the source's families94 selection
+
+[inference.vllm]
+max_model_len = 16384

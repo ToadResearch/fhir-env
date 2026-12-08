@@ -1,0 +1,25 @@
+[package]
+name = "fhir-env-runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "fhir-env-server"
+path = "src/main.rs"
+
+[dependencies]
+ahash.workspace = true
+base64.workspace = true
+clap.workspace = true
+fhir-core = { path = "../fhir-core" }
+fhir-exposure = { path = "../fhir-exposure" }
+fhir-grader = { path = "../fhir-grader" }
+fhir-server = { path = "../fhir-server" }
+rayon.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+fhir-sandbox = { path = "../fhir-sandbox" }

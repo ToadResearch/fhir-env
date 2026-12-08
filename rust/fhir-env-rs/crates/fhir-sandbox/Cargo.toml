@@ -1,0 +1,19 @@
+[package]
+name = "fhir-sandbox"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "5-layer fail-closed Linux sandbox (namespaces + pivot_root + Landlock ABI v6 + Seccomp-BPF + rlimits/truncation) for fhir-env-rs"
+
+[lib]
+name = "fhir_sandbox"
+path = "src/lib.rs"
+
+[[bin]]
+name = "fhir-sandbox-init"
+path = "src/bin/fhir-sandbox-init.rs"
+
+[dependencies]
+libc = "0.2"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

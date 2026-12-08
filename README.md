@@ -97,7 +97,9 @@ example responses and an ASCII diagram of a complete retrieval-and-update task.
 
 Compare raw FHIR with five optional helpers on identical frozen tasks. Experimental read-only SQL uses the same resources, with FHIR handling writes. A supplied-chart no-tools control covers three read-only families.
 
-Strict success requires a correct answer, retrieval of required evidence fields, and exactly the requested mutations. Ordinary correctness checks retain patient scope, ETags, atomicity, preserved fields and mutation history. Default reward has no retrieval shaping or efficiency bonus.
+Strict success requires a correct answer, retrieval of required evidence fields, and exactly the requested mutations. Ordinary correctness checks retain patient scope, ETags, atomicity, preserved fields and mutation history. Default reward has no retrieval shaping or efficiency bonus. `reward_mode="graded"` adds verifiable partial credit for RL (capped at 0.5, with penalties for harmful writes and unneeded reads of other patients' records); strict success stays the headline metric.
+
+**Benchmark v0.5** fixes contract problems that decided the October 2026 baselines more than FHIR skill did. It uses object-valued request bodies, an explicit answer/evidence example, three task-wording patches, and actionable diagnostics, with no gold-answer changes; `interface="v0.4"` reproduces the earlier contract exactly. On the same 32 tasks, Muse Glimmer rose from 14% to 69% strict success and GPT-OSS 20B from 6% to 44%. See [benchmark v0.5](docs/benchmark-v0.5.md). A [clinical suite](docs/clinical-suite.md) adds five clinician-phrased discovery families (open orders, results since an ED visit, prescription fills, corrected results, hemoglobin change) compiled from the same frozen charts. Its harder tier adds six families that need deeper order, report and panel chains, a specimen join without a search parameter, latest-per-test aggregation and absence proofs.
 
 Metrics record first/all evidence access, model turns and actual API tokens, backend work, opening search behavior, filter novelty, records returned per search and query structure. Offline analysis groups frozen checkpoint evaluations by hop bin, CRUD mix and family, with patient-cluster confidence intervals and explicit censoring/missingness. It can draw the proposed colored difficulty curves from measured rollouts. **Linear or emergent search-budget scaling is a hypothesis, not a measured result here.**
 
@@ -110,18 +112,19 @@ uv run pytest tests -q
 ```
 
 The root is a uv workspace with a locked Python 3.13 environment, current Prime
-and native Verifiers v1, W&B and an offline trace viewer. The
-[HiPerGator evaluation guide](docs/hipergator.md) covers **account/QoS `cai6734`**,
-CPU preparation, current vLLM, model presets for GPT-OSS 20B, Muse Glimmer FP8 and
-K2 Horizon 7B FP8, experimental LFM2.5-24B-A2B, Gemma 4 12B/26B-A4B and
-Nemotron 3.5 Lightning presets, optional owned-model cleanup and result collection. [Liquid model research](docs/liquid-lfm2-5.md)
-links official GRPO notebooks and explains current training integration gaps.
-[GPT-OSS versus Liquid](docs/gpt-oss-vs-liquid.md) compares published throughput,
-training support and a matched B200 evaluation protocol.
-The [four-model launch command](docs/hipergator.md#run-all-four-models-on-the-same-tasks)
-uses the same dev cohort and budgets for every preset. Cluster campaigns live in
-`outputs/hipergator/`; collected local traces live in `outputs/evals/`.
-Training is not launched. Run `./scripts/vtrace` to browse `outputs/` in the
+and native Verifiers v1, W&B and an offline trace viewer. Model sampling presets
+and evaluation cohort definitions live in `configs/eval/` (`models.json` and
+`cohorts.json`), and `prime-rl` training configs live in `configs/rl/`.
+
+The high-performance Rust FHIR R4 server, sandboxed bash harness (`pi_bash_v2`),
+Python `verifiers.v1` adapter, and evaluation/training scripts live in
+`rust/fhir-env-rs/`. For HPC clusters running SLURM, generic template scripts
+using placeholder directives (`<YOUR_ACCOUNT>`, `<YOUR_PARTITION>`,
+`<YOUR_GPU_SPEC>`, `<YOUR_LOG_DIR>`) are provided in
+[rust/fhir-env-rs/scripts/slurm_templates/](rust/fhir-env-rs/scripts/slurm_templates/README.md);
+copy them into gitignored `local/` and customize for your cluster.
+
+Run `./scripts/vtrace` to browse `outputs/` in the
 offline TUI: **model → newest runs → tasks → rollout**. Each run shows
 **correct/total**, with incorrect answers, execution errors and unscored tasks
 listed separately. Search/filter tasks, read labeled assistant turns and tool
@@ -131,10 +134,11 @@ The viewer automatically reuses an installed project or campaign
 environment; the output tree can be overridden with `--outputs-dir`.
 
 - [Environment setup, loader arguments and tool contract](environments/fhir_query_rl/README.md)
+- [Local demo: a chart console and a tool-calling agent on any OpenAI-compatible server](demo/README.md)
 - [Metric definitions and checkpoint analysis](docs/metrics-and-evaluation.md)
 - [Resource generation and workflow taxonomy](docs/benchmark-v0.3.0.md)
 - [Browse task examples by workflow area](#task-examples)
-- [Clinician prompt library analysis and separate wording pilot](docs/research/abridge-prompts/README.md)
+- [Generic SLURM HPC templates](rust/fhir-env-rs/scripts/slurm_templates/README.md)
 - [Data card and provenance](docs/dataset-card.md)
 
 Clinical expert review, terminology/US Core validation and independent-server execution remain outstanding. Reference replay verifies the environment's specified tasks; it does not measure trained-agent capability.

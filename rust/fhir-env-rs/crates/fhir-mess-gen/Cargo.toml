@@ -1,0 +1,24 @@
+[package]
+name = "fhir-mess-gen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "fhir-mess-gen"
+path = "src/main.rs"
+
+[dependencies]
+ahash = { workspace = true }
+base64 = { workspace = true }
+clap = { workspace = true }
+fhir-core = { path = "../fhir-core" }
+fhir-env-runtime = { path = "../fhir-env-runtime" }
+fhir-exposure = { path = "../fhir-exposure" }
+fhir-grader = { path = "../fhir-grader" }
+fhir-server = { path = "../fhir-server" }
+flate2 = { workspace = true }
+rayon = { workspace = true }
+regex = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

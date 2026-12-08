@@ -1,0 +1,2100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chart assistant · FHIR agent demo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f5bc4'/%3E%3Cpath d='M9 16h14M16 9v14' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f3f4f6; --surface: #ffffff; --surface-2: #f6f7f9; --border: #dbe0e6; --border-soft: #eceff3;
+  --text: #1b2129; --muted: #5a6574; --accent: #1f5bc4; --accent-soft: #e7eefb;
+  --ok: #12683f; --ok-soft: #e3f3e9; --warn: #8f5500; --warn-soft: #fbf0dc;
+  --err: #b42318; --err-soft: #fdecea; --code-bg: #f6f8fa;
+  --j-key: #1f4f99; --j-str: #0d6b3c; --j-num: #9a4600; --j-lit: #6d3dc2;
+  --shadow: 0 1px 2px rgba(15, 23, 42, .06);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0d1117; --surface: #151a21; --surface-2: #1b212a; --border: #2c343f; --border-soft: #222a34;
+    --text: #e3e8ef; --muted: #98a3b3; --accent: #7fa8ff; --accent-soft: #1a2944;
+    --ok: #57d08e; --ok-soft: #10301e; --warn: #f2b65a; --warn-soft: #382810;
+    --err: #ff8078; --err-soft: #3c1614; --code-bg: #0f141a;
+    --j-key: #8db6ff; --j-str: #82e0aa; --j-num: #f6b46e; --j-lit: #c7a8ff;
+    --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d1117; --surface: #151a21; --surface-2: #1b212a; --border: #2c343f; --border-soft: #222a34;
+  --text: #e3e8ef; --muted: #98a3b3; --accent: #7fa8ff; --accent-soft: #1a2944;
+  --ok: #57d08e; --ok-soft: #10301e; --warn: #f2b65a; --warn-soft: #382810;
+  --err: #ff8078; --err-soft: #3c1614; --code-bg: #0f141a;
+  --j-key: #8db6ff; --j-str: #82e0aa; --j-num: #f6b46e; --j-lit: #c7a8ff;
+  --shadow: none;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body:not(.advanced) .adv { display: none !important; }
+body.advanced .basic-only { display: none !important; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 12.5px; }
+pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
+a { color: var(--accent); }
+h1, h2, h3 { margin: 0; }
+h2 { font-size: 15px; }
+button, input, select, textarea {
+  font: inherit; color: var(--text); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 7px;
+}
+input, select, textarea { padding: 6px 8px; }
+textarea { width: 100%; resize: vertical; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button { padding: 6px 12px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .55; cursor: not-allowed; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+:root[data-theme="dark"] button.primary { color: #0d1117; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) button.primary { color: #0d1117; } }
+button.ghost { background: transparent; }
+button.small, .small-btn { padding: 2px 8px; font-size: 12px; }
+button.linkish { border: 0; background: none; padding: 0; color: var(--accent); text-align: left; font: inherit; cursor: pointer; }
+button.linkish:hover { text-decoration: underline; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.nowrap { white-space: nowrap; }
+.spacer { flex: 1; }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.skip { position: absolute; left: 8px; top: -40px; z-index: 10; background: var(--surface); padding: 6px 10px; border: 1px solid var(--accent); border-radius: 7px; }
+.skip:focus { top: 8px; }
+
+/* Top bar */
+.topbar {
+  display: flex; align-items: center; gap: 6px 12px; padding: 8px 14px; flex-wrap: wrap; min-height: 48px;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+}
+.brand { font-weight: 700; font-size: 16px; }
+.brand span { font-weight: 400; color: var(--muted); font-size: 12.5px; margin-left: 6px; }
+.endpoint { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); font-size: 13px; max-width: 46ch; }
+.endpoint span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+.dot.ok { background: var(--ok); } .dot.err { background: var(--err); } .dot.warn { background: var(--warn); }
+button.toggle[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+/* Layout */
+.layout {
+  display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 12px; padding: 12px;
+  height: calc(100vh - 49px);
+}
+.layout.no-list { grid-template-columns: minmax(0, 1fr); }
+.main { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; }
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 12px; flex: 1; min-height: 0; }
+@media (min-width: 1151px) { .columns.wide { grid-template-columns: minmax(0, .7fr) minmax(0, 1.3fr); } }
+.panel {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: var(--shadow); display: flex; flex-direction: column; min-height: 0; min-width: 0;
+}
+.panel-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+.panel-body { padding: 12px; overflow: auto; flex: 1; min-height: 0; }
+@media (max-width: 1150px) {
+  .layout { grid-template-columns: 1fr; height: auto; }
+  .columns { grid-template-columns: 1fr; }
+  .patient-list { max-height: 240px; }
+  .panel-body { max-height: 75vh; }
+  #widen { display: none; }
+}
+
+/* Patients */
+.filter { margin: 10px 12px 6px; }
+.filter input { width: 100%; }
+.patient-list { list-style: none; margin: 0; padding: 4px 8px 8px; overflow: auto; flex: 1; min-height: 0; }
+.patient-list li { padding: 7px 10px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; }
+.patient-list li:hover { background: var(--surface-2); }
+.patient-list li[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.p-name { font-weight: 600; }
+.p-meta { color: var(--muted); font-size: 12px; }
+.source { padding: 8px 12px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); word-break: break-all; }
+
+/* Patient header */
+.ptheader { padding: 10px 14px 12px; gap: 8px; }
+.pt-top { display: flex; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; }
+.pt-name { font-size: 19px; font-weight: 700; }
+.pt-demo { font-size: 14px; }
+.pt-id { font-size: 13px; }
+.pt-id .k, .fact-k { color: var(--muted); }
+.sandbox-note { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--warn); background: var(--warn-soft); border-radius: 999px; padding: 1px 4px 1px 10px; }
+.pt-facts { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 18px; }
+.pt-facts.loading { display: flex; gap: 8px; align-items: center; }
+.fact { grid-column: span 2; min-width: 0; }
+.fact.wide { grid-column: span 3; }
+.fact-k { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 2px; }
+.fact-k .n { font-weight: 600; margin-left: 4px; text-transform: none; letter-spacing: 0; }
+.fact-v { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; }
+.fact.allergy .fact-k { color: var(--err); }
+.fact-v .sep { color: var(--muted); }
+@media (max-width: 900px) { .pt-facts { grid-template-columns: 1fr 1fr; } .fact, .fact.wide { grid-column: span 1; } }
+.chip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 1px 9px; border-radius: 999px; text-decoration: none;
+  background: var(--surface-2); border: 1px solid var(--border); font-size: 12.5px; cursor: pointer; color: var(--text);
+}
+.chip:hover { border-color: var(--accent); }
+.chip.allergy { background: var(--err-soft); border-color: var(--err); color: var(--err); font-weight: 600; }
+.chip.alert { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+.chip b { font-weight: 600; color: var(--muted); }
+.chip.ref { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+a.plain { color: inherit; text-decoration: none; }
+a.plain:hover { color: var(--accent); text-decoration: underline; }
+
+/* Ask */
+.ask-form { padding: 12px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.ask-row { display: flex; gap: 8px; align-items: stretch; }
+.ask-row textarea { font-size: 14.5px; min-height: 58px; }
+.ask-actions { display: flex; flex-direction: column; gap: 6px; }
+.ask-actions button { min-width: 72px; }
+.model-note { font-size: 13px; padding: 6px 9px; border-radius: 7px; background: var(--warn-soft); color: var(--warn); }
+.examples { display: flex; flex-direction: column; gap: 6px; }
+.voice-tabs { display: flex; gap: 2px; align-items: center; flex-wrap: wrap; }
+.voice-tabs [role="tab"] { border: 1px solid transparent; background: transparent; padding: 2px 10px; font-size: 12.5px; font-weight: 600; color: var(--muted); border-radius: 999px; }
+.voice-tabs [role="tab"][aria-selected="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.voice-tabs .hint { margin-left: auto; font-size: 12px; color: var(--muted); }
+.example-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.example { font-size: 13px; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); text-align: left; }
+.adv-settings { border: 1px dashed var(--border); border-radius: 8px; padding: 6px 10px; }
+.adv-settings > summary { font-size: 12.5px; color: var(--muted); }
+.adv-settings .row { margin-top: 6px; }
+.adv-settings select { max-width: 100%; }
+.adv-settings pre { max-height: 240px; overflow: auto; background: var(--code-bg); border: 1px solid var(--border); border-radius: 7px; padding: 8px; margin: 4px 0 8px; }
+.model-input { width: 220px; max-width: 45vw; }
+.limits input { width: 64px; padding: 3px 6px; }
+.label { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+
+/* Runs and answers */
+.runs { display: flex; flex-direction: column; gap: 14px; }
+.empty { color: var(--muted); text-align: center; padding: 26px 12px; }
+.empty p { margin: 0 0 6px; }
+.run { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.run-head { display: flex; gap: 10px; align-items: baseline; }
+.run-question { font-weight: 600; white-space: pre-wrap; flex: 1; min-width: 0; }
+.run-meta { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.run-status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; min-width: 0; }
+.run-status:empty { display: none; }
+.run-status .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.spinner { width: 13px; height: 13px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+.answer { border: 1px solid var(--border); border-left: 4px solid var(--muted); border-radius: 8px; padding: 9px 12px; display: flex; flex-direction: column; gap: 7px; }
+.answer.pending { display: none; }
+.answer.ok { border-left-color: var(--ok); } .answer.warn { border-left-color: var(--warn); } .answer.err { border-left-color: var(--err); }
+.answer-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.answer-title { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; }
+.verdict { margin-left: auto; font-size: 12.5px; font-weight: 600; padding: 1px 9px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+.verdict.ok { background: var(--ok-soft); color: var(--ok); }
+.verdict.warn { background: var(--warn-soft); color: var(--warn); }
+.verdict.err { background: var(--err-soft); color: var(--err); }
+.verdict-note { font-size: 12.5px; color: var(--muted); white-space: pre-wrap; }
+.answer-text { margin: 0; font-size: 15px; white-space: pre-wrap; }
+.answer-body { display: flex; flex-direction: column; gap: 6px; }
+.ans-row { display: grid; grid-template-columns: minmax(84px, max-content) minmax(0, 1fr); gap: 2px 14px; align-items: baseline; }
+.ans-key { color: var(--muted); font-size: 12.5px; }
+.ans-key .count { margin-left: 6px; }
+.ans-val { font-size: 14.5px; overflow-wrap: anywhere; }
+.ans-group .ans-key { margin-bottom: 2px; }
+.ans-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; font-size: 14px; }
+.kv .k, .chg-fields .k { color: var(--muted); }
+.src-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 6px; vertical-align: baseline; }
+.src-chip {
+  font-size: 11.5px; line-height: 18px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--accent); text-decoration: none; white-space: nowrap;
+  max-width: 300px; overflow: hidden; text-overflow: ellipsis; display: inline-block; vertical-align: baseline;
+}
+.src-chip:hover { border-color: var(--accent); }
+.src-chip.uncited { border-style: dashed; color: var(--muted); }
+.src-chip.missing { color: var(--err); border-color: var(--err); text-decoration: line-through; cursor: default; }
+.sources-line { font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; }
+.sources-line > .label { margin-right: 4px; }
+.searched { margin: 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+.changes { border-top: 1px dashed var(--border); padding-top: 6px; font-size: 13px; }
+.changes ul { margin: 2px 0 6px; padding-left: 18px; }
+.changes-head { font-weight: 600; }
+.changes-head.refused { color: var(--warn); }
+.chg-verb { font-weight: 600; }
+.chg-fields { list-style: none; padding-left: 12px !important; margin: 2px 0 !important; }
+del { color: var(--err); text-decoration: line-through; }
+ins { color: var(--ok); text-decoration: none; font-weight: 600; }
+.no-change { font-size: 12px; }
+.warning { background: var(--warn-soft); color: var(--warn); border-radius: 7px; padding: 6px 9px; font-size: 13px; }
+.error { background: var(--err-soft); color: var(--err); border-radius: 7px; padding: 8px 10px; white-space: pre-wrap; word-break: break-word; }
+.error button { margin-top: 6px; }
+
+/* Steps */
+details.steps > summary { cursor: pointer; font-size: 13px; color: var(--accent); width: fit-content; }
+details.steps > summary .when-open, details.steps[open] > summary .when-closed { display: none; }
+details.steps[open] > summary .when-open { display: inline; }
+.step-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.step { display: flex; gap: 8px; padding: 5px 8px; border-radius: 7px; background: var(--surface-2); font-size: 13px; }
+.step.failed { background: var(--warn-soft); }
+.step-n { flex: none; min-width: 22px; height: 20px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); text-align: center; font-size: 11.5px; line-height: 18px; color: var(--muted); }
+.step-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.step-outcome { color: var(--muted); }
+.step.failed .step-outcome { color: var(--warn); }
+.step-tech { display: flex; flex-direction: column; gap: 4px; }
+.step-tech .row { gap: 6px; flex-wrap: nowrap; min-width: 0; }
+.step-list .think, .step-list .note-step { font-size: 12.5px; padding: 2px 8px; color: var(--muted); }
+.step-list .think pre { margin-top: 4px; padding: 8px; background: var(--code-bg); border-radius: 7px; border: 1px solid var(--border); max-height: 300px; overflow: auto; color: var(--text); }
+.tool-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.code { background: var(--code-bg); border: 1px solid var(--border); border-radius: 7px; padding: 8px; max-height: 340px; overflow: auto; }
+.pill { display: inline-block; padding: 0 7px; border-radius: 5px; font-size: 11.5px; font-weight: 700; line-height: 19px; flex: none; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.m-GET { background: var(--accent-soft); color: var(--accent); }
+.m-POST, .m-PUT { background: var(--warn-soft); color: var(--warn); }
+.m-DELETE { background: var(--err-soft); color: var(--err); }
+.s-ok { background: var(--ok-soft); color: var(--ok); }
+.s-err { background: var(--err-soft); color: var(--err); }
+.s-run { background: var(--surface-2); color: var(--muted); }
+.run-tech { display: flex; flex-direction: column; gap: 8px; border-top: 1px dashed var(--border); padding-top: 8px; }
+.run-foot { font-size: 12px; color: var(--muted); display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+details > summary { cursor: pointer; }
+details.raw > summary, details.prompt > summary { color: var(--muted); font-size: 12px; }
+details.raw pre, details.prompt pre { margin-top: 6px; padding: 8px; background: var(--code-bg); border-radius: 7px; border: 1px solid var(--border); max-height: 320px; overflow: auto; }
+.flash { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Views */
+.tabbar { padding: 6px 10px; }
+.tabs { display: flex; gap: 2px; flex-wrap: wrap; }
+.head-tools { margin-left: auto; gap: 6px; }
+.tab { border: 1px solid transparent; background: transparent; padding: 5px 11px; font-weight: 600; color: var(--muted); }
+.tab:hover:not(:disabled) { border-color: var(--border); color: var(--text); }
+.tab[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
+.view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.view-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; min-height: 42px; }
+.view-head input { flex: 1 1 200px; min-width: 0; }
+.crumbs { font-size: 12px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.sandbox { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); white-space: nowrap; }
+.sandbox.changed { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+.k { display: inline-block; padding: 0 7px; border-radius: 5px; font-size: 11px; font-weight: 700; line-height: 18px; flex: none; }
+.k-report { background: var(--ok-soft); color: var(--ok); }
+.k-note { background: var(--accent-soft); color: var(--accent); }
+.k-composition, .k-class, .k-type { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); line-height: 16px; }
+.k-class.c-EMER { background: var(--err-soft); color: var(--err); border-color: transparent; }
+.k-class.c-IMP, .k-class.c-ACUTE, .k-class.c-NONAC, .k-class.c-OBSENC { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+[data-ref][tabindex] { cursor: pointer; }
+
+/* Summary */
+.sum-sec { border-bottom: 1px solid var(--border-soft); padding: 0 0 10px; margin-bottom: 4px; }
+.sum-sec:last-child { border-bottom: 0; }
+.sum-sec > summary { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; list-style: none; }
+.sum-sec > summary::-webkit-details-marker { display: none; }
+.sum-sec > summary::before { content: "▾"; color: var(--muted); font-size: 11px; width: 10px; }
+.sum-sec:not([open]) > summary::before { content: "▸"; }
+.sum-sec > summary h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.count { color: var(--muted); font-weight: 600; font-size: 12px; }
+.lab-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.lab-table th, .lab-table td { padding: 4px 6px; border-bottom: 1px solid var(--border-soft); text-align: left; vertical-align: baseline; }
+.lab-table thead th { font-size: 11px; font-weight: 600; color: var(--muted); border-bottom-color: var(--border); }
+.lab-table tbody th { font-weight: 500; }
+.lab-table .series td { background: var(--surface-2); padding: 6px 10px 8px 22px; }
+.series-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: max-content max-content 1fr; gap: 2px 14px; font-size: 12.5px; }
+.series-list li { display: contents; }
+a.value { color: var(--text); text-decoration: none; font-weight: 600; }
+a.value:hover { color: var(--accent); text-decoration: underline; }
+a.value.quiet { font-weight: 400; color: var(--muted); }
+.flag { display: inline-block; min-width: 18px; text-align: center; font-weight: 700; font-size: 11px; line-height: 16px; border-radius: 4px; padding: 0 4px; margin-left: 5px; border: 1px solid transparent; }
+.flag.H, .flag.HH { color: var(--err); background: var(--err-soft); }
+.flag.L, .flag.LL { color: var(--accent); background: var(--accent-soft); }
+.flag.A { color: var(--warn); background: var(--warn-soft); }
+.flag.typical { background: transparent; border: 1px dashed currentColor; }
+.trend { color: var(--muted); margin-left: 5px; font-weight: 600; }
+.legend { font-size: 11.5px; color: var(--muted); margin: 6px 0 0; }
+.more { margin-top: 6px; }
+.vitals { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.vital { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; padding: 6px 10px; border-radius: 8px; background: var(--surface); }
+.v-name { font-size: 11.5px; color: var(--muted); }
+.v-val { font-size: 16px; font-weight: 650; }
+.v-meta { font-size: 11.5px; color: var(--muted); }
+.sum-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.rowbtn {
+  display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; gap: 2px 10px; width: 100%;
+  text-align: left; border: 1px solid transparent; background: transparent; padding: 4px 6px; border-radius: 7px; align-items: baseline;
+}
+.rowbtn:hover { border-color: var(--border); background: var(--surface-2); }
+.rowbtn .at { color: var(--muted); font-size: 12.5px; }
+.appts .rowbtn { grid-template-columns: 150px minmax(0, 1fr) auto; }
+.rowbtn .what { min-width: 0; overflow-wrap: anywhere; }
+.rowbtn .status { color: var(--muted); font-size: 12px; }
+.rowbtn .sub { grid-column: 2 / 4; color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub-head { font-size: 11.5px; color: var(--muted); font-weight: 600; margin: 8px 0 2px 6px; }
+
+/* Full chart */
+.chart-sec { margin-bottom: 14px; }
+.chart-sec > summary { font-weight: 700; padding: 2px 0 8px; }
+.timeline { list-style: none; margin: 0 0 0 6px; padding: 0 0 0 18px; border-left: 2px solid var(--border); }
+.timeline > li { position: relative; margin: 0 0 6px; }
+.timeline .year { font-size: 12px; font-weight: 700; color: var(--muted); padding-top: 4px; }
+.timeline .asof { font-size: 12px; font-weight: 600; color: var(--warn); }
+.timeline .asof::before { content: ""; position: absolute; left: -25px; top: 4px; width: 10px; height: 10px; background: var(--warn); transform: rotate(45deg); }
+.enc, .doc { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; background: var(--surface); }
+.enc:hover, .doc:hover, .rec:hover { border-color: var(--accent); }
+.enc::before { content: ""; position: absolute; left: -25px; top: 11px; width: 8px; height: 8px; border-radius: 50%; background: var(--surface); border: 2px solid var(--accent); }
+.enc.c-EMER::before { border-color: var(--err); }
+.enc.c-IMP::before, .enc.c-ACUTE::before, .enc.c-NONAC::before, .enc.c-OBSENC::before { border-color: var(--warn); }
+.enc-top, .doc-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.docs { display: flex; flex-direction: column; gap: 6px; }
+.doc { display: flex; flex-direction: column; gap: 2px; }
+.doc-top { flex-wrap: nowrap; }
+.doc-title { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snippet { color: var(--muted); font-size: 12.5px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.doc-kinds { margin-bottom: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip[aria-pressed="true"], button.ghost[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.scope-head { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 700; margin: 12px 0 6px; }
+.group { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 6px; }
+.group > summary { display: flex; align-items: center; gap: 6px; padding: 4px 10px; min-height: 30px; }
+.rec-list { list-style: none; margin: 0; padding: 4px; border-top: 1px solid var(--border); }
+.rec { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 3px 6px; border: 1px solid transparent; border-radius: 6px; }
+.rec .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Record */
+.res-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+.res-head code { overflow-wrap: anywhere; min-width: 0; }
+.res-title { font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+.facts { display: grid; grid-template-columns: minmax(80px, max-content) minmax(0, 1fr); gap: 3px 14px; margin: 0 0 6px; }
+.facts dt { color: var(--muted); font-size: 12.5px; padding-top: 1px; }
+.facts dt .mono { font-size: 12px; }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.block { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 700; margin: 14px 0 6px; }
+.doc-text { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; max-height: 62vh; overflow: auto; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin-top: 4px; }
+.conclusion { margin: 0; padding: 8px 10px; border-left: 3px solid var(--ok); background: var(--ok-soft); border-radius: 0 7px 7px 0; }
+.scroll-x { overflow-x: auto; }
+.answer-table { border-collapse: collapse; width: 100%; background: var(--surface); }
+.answer-table th, .answer-table td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; vertical-align: top; }
+.answer-table th { background: var(--surface-2); font-weight: 600; font-size: 12px; }
+.graph { border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); padding: 6px; margin-bottom: 10px; }
+.graph svg { display: block; width: 100%; height: auto; }
+.g-node rect { fill: var(--surface); stroke: var(--border); stroke-width: 1.2; }
+.g-node.link { cursor: pointer; }
+.g-node.link:hover rect, .g-node.link:focus-visible rect { stroke: var(--accent); stroke-width: 2; }
+.g-node:focus { outline: none; }
+.g-center rect { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+.g-type { font-size: 11px; font-weight: 700; fill: var(--text); }
+.g-sub { font-size: 10.5px; fill: var(--muted); }
+.g-id { font: 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: var(--muted); }
+.g-edge { fill: none; stroke: var(--muted); stroke-opacity: .6; stroke-width: 1.2; }
+.g-arrowhead { fill: var(--muted); }
+.g-path { font: 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: var(--muted); }
+.g-head { font-size: 10px; font-weight: 700; letter-spacing: .05em; fill: var(--muted); }
+.link-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.links { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.links li { padding: 4px 7px; border-radius: 6px; background: var(--surface-2); min-width: 0; overflow-wrap: anywhere; }
+.links .row { gap: 6px; flex-wrap: nowrap; min-width: 0; }
+.links .row a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.path { color: var(--muted); font-size: 11.5px; flex: none; }
+.when { flex: none; white-space: nowrap; }
+.link-group { margin-top: 4px; }
+.link-group > summary { font-size: 12.5px; }
+
+/* Console */
+.console-form { display: flex; gap: 6px; padding: 12px 12px 6px; }
+.console-form input { flex: 1; min-width: 0; }
+.write-fields { padding: 0 12px 6px; display: flex; flex-direction: column; gap: 6px; }
+.write-fields .row input { flex: 1; min-width: 140px; }
+.quick { padding: 2px 12px 10px; border-bottom: 1px solid var(--border); }
+.response-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; min-height: 42px; }
+.response-head .headers { color: var(--muted); font-size: 12px; }
+.json { line-height: 1.4; }
+.j-key { color: var(--j-key); } .j-str { color: var(--j-str); } .j-num { color: var(--j-num); } .j-lit { color: var(--j-lit); }
+a.ref { text-decoration: underline dotted; cursor: pointer; }
+
+/* Benchmark sources (Advanced) */
+.sources { border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; display: flex; flex-direction: column; gap: 6px; }
+.sources-head { font-weight: 700; }
+.src-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.src-table th, .src-table td { padding: 4px 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.src-table th { font-size: 11px; font-weight: 600; color: var(--muted); }
+.src-table tr.cited td:first-child { box-shadow: inset 3px 0 var(--ok); }
+.src-table tr.missed td:first-child { box-shadow: inset 3px 0 var(--err); }
+.src-table td:first-child { overflow-wrap: anywhere; }
+.mark { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; margin: 0 3px 2px 0; border: 1px solid transparent; white-space: nowrap; }
+.mark.cited { background: var(--ok-soft); color: var(--ok); }
+.mark.gold { background: var(--warn-soft); color: var(--warn); }
+.mark.missed { color: var(--err); border-color: var(--err); }
+.mark.extra { color: var(--muted); border-color: var(--border); }
+.mark.unseen { color: var(--warn); border-color: var(--warn); }
+.callno { font: 11.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 0 5px; margin: 0 3px 2px 0; border: none; border-radius: 5px; background: var(--accent-soft); color: var(--accent); flex: none; }
+</style>
+</head>
+<body>
+<a class="skip" href="#question">Skip to the question box</a>
+<div id="announcer" class="sr-only" aria-live="polite"></div>
+<header class="topbar">
+  <button type="button" id="toggle-patients" class="ghost small" aria-expanded="true" aria-controls="patients" title="Show or hide the patient list">Patients</button>
+  <h1 class="brand">Chart assistant<span>synthetic charts · runs on this computer</span></h1>
+  <span class="spacer"></span>
+  <div class="endpoint" id="endpoint" role="status"><span class="dot"></span><span>Loading…</span></div>
+  <button type="button" id="advanced" class="ghost small toggle" aria-pressed="false" title="Show the FHIR console, raw records, tool calls and benchmark settings">Advanced</button>
+  <button type="button" id="theme" class="ghost small" title="Switch colour theme">Theme: auto</button>
+</header>
+
+<div class="layout" id="layout">
+  <aside class="panel" id="patients" aria-label="Patients">
+    <div class="panel-head"><h2>Patients</h2><span class="muted small" id="patient-count"></span></div>
+    <div class="filter"><input id="patient-filter" type="search" placeholder="Filter by name or MRN" aria-label="Filter patients" autocomplete="off"></div>
+    <ul id="patient-list" class="patient-list" role="listbox" aria-label="Patients"></ul>
+    <div class="source" id="data-source"></div>
+  </aside>
+
+  <main class="main" id="main">
+    <section class="panel ptheader" id="banner" aria-label="Patient"><span class="muted">Loading patients…</span></section>
+
+    <div class="columns" id="columns">
+      <section class="panel" aria-labelledby="ask-title">
+        <div class="panel-head">
+          <h2 id="ask-title">Ask about this chart</h2>
+          <span class="spacer"></span>
+          <button type="button" id="clear-runs" class="ghost small" hidden>Clear answers</button>
+        </div>
+        <form class="ask-form" id="ask-form">
+          <label class="sr-only" for="question">Question about this patient's chart</label>
+          <div class="ask-row">
+            <textarea id="question" rows="2" placeholder="Ask a question about this patient's chart"></textarea>
+            <div class="ask-actions">
+              <button type="submit" id="ask" class="primary">Ask</button>
+              <button type="button" id="stop" hidden>Stop</button>
+            </div>
+          </div>
+          <div id="model-note" class="model-note" role="status" hidden></div>
+          <div class="examples">
+            <div class="voice-tabs" role="tablist" aria-label="Example questions by role">
+              <button type="button" role="tab" id="voice-physician" data-voice="physician" aria-controls="example-list" aria-selected="true">Physician</button>
+              <button type="button" role="tab" id="voice-nurse" data-voice="nurse" aria-controls="example-list" aria-selected="false" tabindex="-1">Nurse</button>
+              <button type="button" role="tab" id="voice-clerical" data-voice="clerical" aria-controls="example-list" aria-selected="false" tabindex="-1">Front desk</button>
+              <span class="hint">An example fills the box; press Enter to ask.</span>
+            </div>
+            <div id="example-list" class="example-list" role="tabpanel" aria-labelledby="voice-physician"></div>
+          </div>
+          <details class="adv adv-settings">
+            <summary>Model, limits and benchmark questions</summary>
+            <div class="row">
+              <label class="small" for="model">Model</label>
+              <input id="model" class="model-input mono" list="model-options" placeholder="model name" spellcheck="false" autocomplete="off">
+              <datalist id="model-options"></datalist>
+              <span class="limits small muted">model calls <input id="max-turns" type="number" min="1" max="100" aria-label="Maximum model calls">
+                chart requests <input id="max-calls" type="number" min="1" max="1000" aria-label="Maximum chart requests"></span>
+            </div>
+            <div class="row">
+              <select id="examples" aria-label="Benchmark questions from the clinical suites">
+                <option value="">Benchmark questions from the clinical suites…</option>
+              </select>
+            </div>
+            <div class="row">
+              <label class="small"><input type="checkbox" id="contract" disabled> Append the benchmark answer contract <span class="muted" id="contract-family"></span></label>
+            </div>
+            <details>
+              <summary class="small muted">System prompt and tool schema sent to the model (from the environment)</summary>
+              <div class="label">System prompt</div><pre id="system-prompt"></pre>
+              <div class="label">Tools</div><pre id="tool-schema" class="json"></pre>
+            </details>
+          </details>
+        </form>
+        <div class="panel-body">
+          <div id="runs" class="runs"></div>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Chart views">
+        <div class="panel-head tabbar">
+          <div class="tabs" role="tablist" aria-label="Chart views">
+            <button type="button" class="tab" role="tab" id="tab-summary" aria-controls="view-summary" aria-selected="true">Summary</button>
+            <button type="button" class="tab" role="tab" id="tab-chart" aria-controls="view-chart" aria-selected="false" tabindex="-1">Full chart</button>
+            <button type="button" class="tab" role="tab" id="tab-resource" aria-controls="view-resource" aria-selected="false" tabindex="-1">Record</button>
+            <button type="button" class="tab adv" role="tab" id="tab-console" aria-controls="view-console" aria-selected="false" tabindex="-1">FHIR console</button>
+          </div>
+          <div class="row head-tools">
+            <span class="sandbox adv" id="sandbox" title="Writes go to this browser session's private copy of the chart">sandbox copy</span>
+            <button type="button" id="reset" class="ghost small adv" title="Discard this session's changes">Reset chart</button>
+            <button type="button" id="widen" class="ghost small" aria-pressed="false" title="Give this panel more of the width">Wide</button>
+          </div>
+        </div>
+
+        <div class="view" id="view-summary" role="tabpanel" aria-labelledby="tab-summary">
+          <div class="panel-body" id="summary"><div class="empty">Select a patient.</div></div>
+        </div>
+
+        <div class="view" id="view-chart" role="tabpanel" aria-labelledby="tab-chart" hidden>
+          <div class="view-head">
+            <input id="chart-filter" type="search" placeholder="Filter the chart by text, type or date" aria-label="Filter the chart">
+            <span class="muted small" id="chart-summary"></span>
+          </div>
+          <div class="panel-body" id="chart"><div class="empty">Select a patient.</div></div>
+        </div>
+
+        <div class="view" id="view-resource" role="tabpanel" aria-labelledby="tab-resource" hidden>
+          <div class="view-head">
+            <button type="button" id="res-back" class="ghost small" disabled title="Previous record" aria-label="Previous record">◀</button>
+            <button type="button" id="res-forward" class="ghost small" disabled title="Next record" aria-label="Next record">▶</button>
+            <span class="crumbs" id="res-crumbs"></span>
+          </div>
+          <div class="panel-body" id="resource"></div>
+        </div>
+
+        <div class="view" id="view-console" role="tabpanel" aria-labelledby="tab-console" hidden>
+          <form class="console-form" id="console-form">
+            <select id="method" aria-label="Method"><option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option></select>
+            <input id="path" class="mono" spellcheck="false" autocomplete="off" placeholder="Observation?patient=…&amp;_sort=-date" aria-label="Relative FHIR path">
+            <button type="submit" class="primary">Send</button>
+          </form>
+          <div class="write-fields" id="write-fields" hidden>
+            <textarea id="body" class="mono" rows="7" spellcheck="false" placeholder='Request body (JSON), e.g. {"resourceType": "Task", ...}' aria-label="Request body"></textarea>
+            <div class="row">
+              <input id="if-match" class="mono" placeholder='If-Match, e.g. W/"1"' aria-label="If-Match header">
+              <input id="if-none-exist" class="mono" placeholder="If-None-Exist, e.g. identifier=system|value" aria-label="If-None-Exist header">
+            </div>
+          </div>
+          <div class="quick chips" id="quick"></div>
+          <div class="response-head" id="response-head">
+            <span class="muted small">Responses come from the environment's FhirStore.</span>
+          </div>
+          <div class="panel-body"><pre id="response" class="json"></pre></div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script>
+'use strict';
+const $ = (selector) => document.querySelector(selector);
+const state = {
+  config: null, patients: [], patient: null, types: new Set(), family: null,
+  session: (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)),
+  history: [], controller: null, changes: null,
+  // Summary (patient header and summary panel), voices, Advanced mode.
+  summary: null, summaryError: null, summaryStale: false, expanded: new Set(), openSeries: new Set(), labsAll: false,
+  voice: 'physician', advanced: false, consoleOpened: false,
+  // Full chart and record views: the loaded chart, the records visited.
+  view: 'summary', chart: null, chartStale: false, docKind: 'all', openGroups: new Set(), closedSections: new Set(),
+  trail: [], trailIndex: -1, resource: null, resourceStale: false,
+};
+
+// ---------- helpers ----------
+function h(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (value === null || value === undefined || value === false) continue;
+    if (key === 'class') node.className = value;
+    else if (key === 'html') node.innerHTML = value;
+    else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value === true ? '' : value);
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child === null || child === undefined || child === false) continue;
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+// replaceChildren/append would render null as the text "null".
+const fill = (node, ...children) => node.replaceChildren(...children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false));
+const escapeHTML = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtNum = (n) => (typeof n === 'number' ? n.toLocaleString() : n);
+const fmtSec = (s) => (s < 10 ? s.toFixed(2) : s.toFixed(1)) + ' s';
+const plural = (n, word, many) => `${fmtNum(n)} ${n === 1 ? word : many || word + 's'}`;
+const day = (value) => (value ? String(value).slice(0, 10) : '');
+const clip = (text, chars) => { const s = String(text ?? ''); return s.length > chars ? s.slice(0, Math.max(1, chars - 1)) + '…' : s; };
+const cap = (s) => (s ? String(s)[0].toUpperCase() + String(s).slice(1) : '');
+// Nodes joined by a separator, skipping empty ones.
+const joined = (parts, separator = ' · ') => parts.filter((p) => p !== null && p !== undefined && p !== '' && p !== false).flatMap((p, i) => (i ? [separator, p] : [p]));
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// 2023-06-14 as Jun 14, 2023, read from the text: no time-zone shift. Times are shown as recorded.
+function fmtDate(value, { time = false } = {}) {
+  const m = /^(\d{4})-(\d{2})(?:-(\d{2}))?(?:T(\d{2}):(\d{2}))?/.exec(String(value ?? ''));
+  if (!m) return value ? String(value) : '';
+  const [, year, month, date, hour, minute] = m;
+  let out = date ? `${MONTHS[Number(month) - 1]} ${Number(date)}, ${year}` : `${MONTHS[Number(month) - 1]} ${year}`;
+  if (time && hour !== undefined && `${hour}:${minute}` !== '00:00') out += ` ${hour}:${minute}${/Z$/.test(String(value)) ? ' UTC' : ''}`;
+  return out;
+}
+function dateRange(start, end) {
+  if (!start) return 'undated';
+  return day(end) && day(end) !== day(start) ? `${fmtDate(start)} – ${fmtDate(end)}` : fmtDate(start);
+}
+const humanize = (key) => cap(String(key).replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim().toLowerCase());
+const typeNoun = (type) => (state.config && state.config.type_nouns[type]) || String(type || 'record').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+const UNITS = { Cel: '°C', 'degrees Celsius': '°C', '[degF]': '°F', 'mm[Hg]': 'mmHg', 'm[IU]/L': 'mIU/L', '10*3/uL': '×10³/µL', '10*9/L': '×10⁹/L', 'beats/minute': '/min', '{beats}/min': '/min' };
+const unitText = (unit) => UNITS[unit] ?? unit ?? '';
+const storage = {
+  get(key, fallback) { try { const v = localStorage.getItem('fhir-demo-' + key); return v === null ? fallback : JSON.parse(v); } catch (e) { return fallback; } },
+  set(key, value) { try { localStorage.setItem('fhir-demo-' + key, JSON.stringify(value)); } catch (e) { /* storage unavailable */ } },
+};
+function announce(text) {
+  const node = $('#announcer');
+  node.textContent = '';
+  setTimeout(() => { node.textContent = text; }, 60);
+}
+async function api(path, body) {
+  const options = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  const response = await fetch(path, options);
+  const data = await response.json().catch(() => ({ error: response.statusText }));
+  if (!response.ok) throw new Error(data.error || response.statusText);
+  return data;
+}
+const loading = (text) => h('div', { class: 'run-status' }, h('span', { class: 'spinner' }), h('span', {}, text));
+const emptyLine = (text) => h('div', { class: 'muted small' }, text);
+const failure = (text, retry) => h('div', { class: 'error', role: 'alert' }, text, retry ? h('div', {}, h('button', { type: 'button', class: 'small', onclick: retry }, 'Try again')) : null);
+
+// JSON with highlighting; strings that are Type/id references become links.
+const REF = /^([A-Z][A-Za-z]+)\/([A-Za-z0-9.\-]{1,64})$/;
+const isRef = (s) => { const m = REF.exec(s); return !!m && state.types.has(m[1]); };
+const TOKEN = /("(?:[^"\\\n]|\\.)*")(\s*:)?|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|\b(true|false|null)\b/g;
+function highlight(text) {
+  let out = '', last = 0;
+  for (const m of text.matchAll(TOKEN)) {
+    out += escapeHTML(text.slice(last, m.index));
+    if (m[1] !== undefined && m[2] !== undefined) out += `<span class="j-key">${escapeHTML(m[1])}</span>${escapeHTML(m[2])}`;
+    else if (m[1] !== undefined) {
+      let value = null;
+      try { value = JSON.parse(m[1]); } catch (e) { value = null; }
+      out += typeof value === 'string' && isRef(value)
+        ? `<a class="j-str ref" href="#" data-ref="${escapeHTML(value)}">${escapeHTML(m[1])}</a>`
+        : `<span class="j-str">${escapeHTML(m[1])}</span>`;
+    } else if (m[3] !== undefined) out += `<span class="j-num">${m[3]}</span>`;
+    else out += `<span class="j-lit">${m[4]}</span>`;
+    last = m.index + m[0].length;
+  }
+  return out + escapeHTML(text.slice(last));
+}
+// Indent JSON text that may be cut off (truncated tool responses).
+function indentLoose(raw) {
+  let out = '', depth = 0, inString = false, escaped = false;
+  const newline = () => '\n' + '  '.repeat(depth);
+  for (const ch of raw) {
+    if (inString) {
+      out += ch;
+      if (escaped) escaped = false; else if (ch === '\\') escaped = true; else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') { inString = true; out += ch; }
+    else if (ch === '{' || ch === '[') { depth += 1; out += ch + newline(); }
+    else if (ch === '}' || ch === ']') { depth = Math.max(0, depth - 1); out += newline() + ch; }
+    else if (ch === ',') out += ch + newline();
+    else if (ch === ':') out += ': ';
+    else if (!/\s/.test(ch)) out += ch;
+  }
+  return out.replace(/([[{])\n\s*([\]}])/g, '$1$2');
+}
+function prettyText(text) {
+  try { return JSON.stringify(JSON.parse(text), null, 2); } catch (e) { return text.trim().startsWith('{') ? indentLoose(text) : text; }
+}
+const jsonHTML = (value) => highlight(JSON.stringify(value, null, 2) ?? 'null');
+
+// ---------- theme, Advanced mode, patient list ----------
+const THEMES = ['auto', 'light', 'dark'];
+function applyTheme(theme) {
+  if (theme === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme;
+  $('#theme').textContent = 'Theme: ' + theme;
+  try { localStorage.setItem('fhir-demo-theme', theme); } catch (e) { /* storage unavailable */ }
+}
+$('#theme').addEventListener('click', () => {
+  const current = document.documentElement.dataset.theme || 'auto';
+  applyTheme(THEMES[(THEMES.indexOf(current) + 1) % THEMES.length]);
+});
+try { applyTheme(localStorage.getItem('fhir-demo-theme') || 'auto'); } catch (e) { applyTheme('auto'); }
+
+// Advanced shows the FHIR console, raw JSON, FHIR field names, tool calls and benchmark settings.
+function setAdvanced(on) {
+  state.advanced = on;
+  document.body.classList.toggle('advanced', on);
+  $('#advanced').setAttribute('aria-pressed', String(on));
+  storage.set('advanced', on);
+  if (!on && state.view === 'console') showView('summary');
+  if (on && state.resource) renderResource(state.resource); // the link graph needs a laid-out panel
+}
+$('#advanced').addEventListener('click', () => setAdvanced(!state.advanced));
+function setPatientList(open) {
+  $('#patients').hidden = !open;
+  $('#layout').classList.toggle('no-list', !open);
+  $('#toggle-patients').setAttribute('aria-expanded', String(open));
+  storage.set('patients-open', open);
+}
+$('#toggle-patients').addEventListener('click', () => setPatientList($('#patients').hidden));
+
+// ---------- configuration and model endpoint ----------
+function renderEndpoint(status, text, detail) {
+  const node = $('#endpoint');
+  node.replaceChildren(h('span', { class: 'dot ' + status }), h('span', {}, text));
+  node.title = detail || '';
+}
+function setModelNote(text) {
+  const note = $('#model-note');
+  note.hidden = !text;
+  note.textContent = text || '';
+}
+async function loadModels() {
+  const { models, error } = await api('/api/models').catch((e) => ({ models: [], error: e.message }));
+  $('#model-options').replaceChildren(...models.map((m) => h('option', { value: m })));
+  if (!$('#model').value && models.length) $('#model').value = models[0];
+  if (error) {
+    renderEndpoint('err', 'Model unreachable', error);
+    setModelNote(`The model server at ${state.config.base_url} is not answering, so questions will fail until it does. The chart, summary and records still work.`);
+  } else {
+    renderEndpoint('ok', `Model: ${$('#model').value || models[0] || 'ready'}`, `${models.length} model${models.length === 1 ? '' : 's'} at ${state.config.base_url}`);
+    setModelNote('');
+  }
+}
+function renderConfig() {
+  const c = state.config;
+  $('#model').value = c.model || '';
+  $('#max-turns').value = c.max_turns;
+  $('#max-calls').value = c.max_tool_calls;
+  $('#system-prompt').textContent = c.system_prompt;
+  $('#tool-schema').innerHTML = jsonHTML(c.tools);
+  $('#data-source').textContent = `${c.split} split · ${c.data_dir}`;
+  if (!c.base_url) {
+    renderEndpoint('warn', 'No model connected', 'Start the demo with --base-url to ask questions');
+    setModelNote('No model is connected, so questions are off. The summary, full chart and records still work. Start the demo with --base-url to connect a model.');
+    $('#ask').disabled = true;
+  } else {
+    renderEndpoint('', `Connecting to ${c.base_url}…`);
+    loadModels();
+  }
+  const select = $('#examples');
+  let group = null, suite = null;
+  for (const example of c.examples) {
+    if (example.suite !== suite) {
+      suite = example.suite;
+      group = h('optgroup', { label: 'Clinical suite ' + suite });
+      select.append(group);
+    }
+    group.append(h('option', { value: example.family }, `${example.label}: ${example.question}`));
+  }
+}
+$('#examples').addEventListener('change', (event) => {
+  const example = state.config.examples.find((e) => e.family === event.target.value);
+  state.family = example ? example.family : null;
+  if (example) $('#question').value = example.question;
+  $('#contract').disabled = !example;
+  if (!example) $('#contract').checked = false;
+  $('#contract-family').textContent = example ? `(${example.family})` : '';
+});
+
+// ---------- patients ----------
+const sexAge = (p) => [p.age !== null && p.age !== undefined ? `${p.age} y` : null, p.gender ? cap(p.gender) : null].filter(Boolean).join(' · ');
+function renderPatients() {
+  const query = $('#patient-filter').value.trim().toLowerCase();
+  const shown = state.patients.filter((p) => !query || [p.name, p.mrn, p.id].some((v) => (v || '').toLowerCase().includes(query)));
+  $('#patient-count').textContent = shown.length === state.patients.length ? fmtNum(shown.length) : `${shown.length} of ${state.patients.length}`;
+  const selected = shown.find((p) => state.patient && p.id === state.patient.id) || shown[0];
+  $('#patient-list').replaceChildren(...shown.map((p) => h('li', {
+    role: 'option', tabindex: p === selected ? 0 : -1, 'data-id': p.id, 'aria-selected': state.patient && state.patient.id === p.id ? 'true' : 'false',
+    'aria-label': joined([p.name, `MRN ${p.mrn || 'none'}`, sexAge(p)], ', ').join(''),
+    onclick: () => selectPatient(p.id),
+  }, h('div', { class: 'p-name' }, p.name),
+     h('div', { class: 'p-meta' }, 'MRN ', h('span', { class: 'mono' }, p.mrn || 'none')),
+     h('div', { class: 'p-meta' }, joined([sexAge(p), `as of ${fmtDate(p.as_of) || 'unknown'}`])))));
+  if (!shown.length) $('#patient-list').append(h('li', { class: 'muted small', role: 'presentation' }, 'No patient matches.'));
+}
+$('#patient-filter').addEventListener('input', renderPatients);
+// One tab stop for the list; arrow keys move within it.
+$('#patient-list').addEventListener('keydown', (event) => {
+  const items = [...$('#patient-list').querySelectorAll('li[data-id]')];
+  const index = items.indexOf(document.activeElement);
+  if ((event.key === 'Enter' || event.key === ' ') && index >= 0) { event.preventDefault(); selectPatient(items[index].dataset.id); return; }
+  const target = { ArrowDown: items[index + 1], ArrowUp: items[index - 1], Home: items[0], End: items[items.length - 1] }[event.key];
+  if (!target) return;
+  event.preventDefault();
+  for (const item of items) item.tabIndex = -1;
+  target.tabIndex = 0;
+  target.focus();
+});
+
+function selectPatient(id) {
+  const patient = state.patients.find((p) => p.id === id);
+  if (!patient) return;
+  state.patient = patient;
+  history.replaceState(null, '', '#' + id);
+  Object.assign(state, {
+    summary: null, summaryError: null, summaryStale: false, expanded: new Set(), openSeries: new Set(), labsAll: false,
+    chart: null, chartStale: false, docKind: 'all', trail: [], trailIndex: -1, resource: null, resourceStale: false,
+    history: [], consoleOpened: false, changes: null,
+  });
+  const keyboard = $('#patient-list').contains(document.activeElement);
+  renderPatients();
+  if (keyboard) { const item = [...$('#patient-list').children].find((li) => li.dataset.id === id); if (item) item.focus(); }
+  renderBanner();
+  renderExamples();
+  renderTrail();
+  renderQuick();
+  showRunsFor(patient.id);
+  $('#chart-filter').value = '';
+  fill($('#chart'), h('div', { class: 'empty' }, 'Loading…'));
+  fill($('#response'));
+  updateSandbox(null);
+  showView('summary');
+  loadSummary();
+}
+
+// ---------- patient header ----------
+const fact = (label, value, cls = '') => h('div', { class: 'fact ' + cls }, h('div', { class: 'fact-k' }, label), h('div', { class: 'fact-v' }, value));
+function allergyTitle(a) {
+  return joined([a.reactions.length ? 'Reaction: ' + a.reactions.join(', ') : null, a.criticality ? 'Criticality: ' + a.criticality : null,
+    a.verification ? 'Verification: ' + a.verification : null, a.date ? 'Recorded ' + fmtDate(a.date) : null], '\n').join('') || a.text;
+}
+function factList(key, label, items, text, title) {
+  const open = state.expanded.has(key), limit = 3;
+  const shown = open ? items : items.slice(0, limit);
+  const value = !items.length ? h('span', { class: 'muted' }, 'None recorded')
+    : [joined(shown.map((item) => h('a', { href: '#', class: 'plain', 'data-ref': item.ref, title: title(item) }, text(item))), ' · '),
+      items.length > limit ? h('button', { type: 'button', class: 'linkish small', 'aria-expanded': String(open), onclick: () => { open ? state.expanded.delete(key) : state.expanded.add(key); renderBanner(); } },
+        open ? 'Show fewer' : `+${items.length - limit} more`) : null];
+  return fact([label, h('span', { class: 'n' }, items.length ? fmtNum(items.length) : '')], value, 'wide');
+}
+function renderBanner() {
+  const p = state.patient, s = state.summary, banner = $('#banner');
+  if (!p) { fill(banner, h('span', { class: 'muted' }, state.patients.length ? 'Select a patient from the list.' : 'No patients.')); return; }
+  const top = h('div', { class: 'pt-top' },
+    h('h2', { class: 'pt-name' }, p.name),
+    h('span', { class: 'pt-demo' }, joined([sexAge(p) || 'Sex not recorded', p.birth_date ? `DOB ${fmtDate(p.birth_date)}` : null])),
+    h('span', { class: 'pt-id' }, h('span', { class: 'k' }, 'MRN '), h('span', { class: 'mono' }, p.mrn || 'none')),
+    h('span', { class: 'pt-id', title: 'The chart is read as of this date, which the assistant treats as today.' }, h('span', { class: 'k' }, 'As of '), fmtDate(p.as_of) || 'unknown'),
+    h('span', { class: 'spacer' }),
+    state.changes ? h('span', { class: 'sandbox-note', title: 'Writes from the assistant or the console change only this browser session\'s copy of the chart. The source data never changes.' },
+      `${plural(state.changes, 'change')} to this session's copy`, h('button', { type: 'button', class: 'ghost small', onclick: resetChart }, 'Discard changes')) : null);
+  if (!s) {
+    fill(banner, top, state.summaryError
+      ? h('div', { class: 'error small' }, 'Could not load allergies, problems and medications: ' + state.summaryError)
+      : h('div', { class: 'pt-facts loading', 'aria-busy': 'true' }, h('span', { class: 'spinner' }), h('span', { class: 'muted' }, 'Loading allergies, problems and medications…')));
+    return;
+  }
+  const a = s.allergies;
+  const allergies = a.items.length ? a.items.map((x) => h('a', { href: '#', class: 'chip allergy', 'data-ref': x.ref, title: allergyTitle(x) }, x.text))
+    : a.none_known.length ? a.none_known.map((x) => h('a', { href: '#', class: 'chip', 'data-ref': x.ref, title: allergyTitle(x) }, x.text))
+      : h('span', { class: 'muted', title: 'This chart has no allergy record. That is not the same as no known allergies.' }, 'None recorded');
+  const code = s.code_status
+    ? h('a', { href: '#', class: 'plain', 'data-ref': s.code_status.ref, title: s.code_status.date ? 'Recorded ' + fmtDate(s.code_status.date) : '' }, s.code_status.text)
+    : h('span', { class: 'muted', title: 'No code status record (observation, alert or consent) in this chart' }, 'Not documented');
+  const alerts = s.alerts.length ? s.alerts.map((x) => h('a', { href: '#', class: 'chip alert', 'data-ref': x.ref, title: x.date ? 'Since ' + fmtDate(x.date) : '' }, x.text))
+    : h('span', { class: 'muted' }, 'None');
+  fill(banner, top, h('div', { class: 'pt-facts' },
+    fact('Allergies', allergies, a.items.length ? 'allergy' : ''),
+    fact('Code status', code),
+    fact('Alerts', alerts),
+    factList('problems', 'Problems', s.problems, (x) => x.text, (x) => joined([x.clinical_status ? 'Status: ' + x.clinical_status : 'No clinical status recorded', x.date ? fmtDate(x.date) : null]).join('')),
+    factList('medications', 'Medications', s.medications, (x) => x.text, (x) => joined([x.dose, x.source === 'reported' ? 'Reported by the patient' : 'Prescription', x.status]).join(''))));
+}
+
+// ---------- summary ----------
+async function loadSummary() {
+  const patient = state.patient;
+  if (!patient) return;
+  state.summaryStale = false;
+  const body = $('#summary');
+  if (!state.summary) fill(body, loading('Loading the summary…'));
+  body.setAttribute('aria-busy', 'true');
+  try {
+    const summary = await api('/api/summary', { session: state.session, patient: patient.id });
+    if (state.patient !== patient) return;
+    const scroll = body.scrollTop;
+    Object.assign(state, { summary, summaryError: null });
+    state.changes = summary.changes;
+    renderBanner();
+    renderSummary();
+    renderExamples();
+    body.scrollTop = scroll;
+    noteSandbox(summary.changes);
+  } catch (error) {
+    if (state.patient !== patient) return;
+    Object.assign(state, { summary: null, summaryError: error.message });
+    renderBanner();
+    renderExamples();
+    fill(body, failure('Could not load the summary: ' + error.message, loadSummary));
+  } finally {
+    body.removeAttribute('aria-busy');
+  }
+}
+const CLASSES = { AMB: 'Outpatient', EMER: 'Emergency', IMP: 'Inpatient', ACUTE: 'Inpatient', NONAC: 'Inpatient', OBSENC: 'Observation', PRENC: 'Pre-admission', SS: 'Short stay', HH: 'Home health', VR: 'Virtual', FLD: 'Field' };
+const FLAGS = { H: 'High', L: 'Low', HH: 'Critically high', LL: 'Critically low', A: 'Abnormal' };
+const TRENDS = { up: '↑', down: '↓', same: '→' };
+function renderSummary() {
+  const s = state.summary;
+  const closed = new Set(storage.get('closed-summary', []));
+  const section = (key, title, count, body) => {
+    const node = h('details', { class: 'sum-sec', id: 'sum-' + key, open: !closed.has(key) },
+      h('summary', {}, h('h3', {}, title), h('span', { class: 'count' }, fmtNum(count))), body);
+    node.addEventListener('toggle', () => {
+      const now = new Set(storage.get('closed-summary', []));
+      node.open ? now.delete(key) : now.add(key);
+      storage.set('closed-summary', [...now]);
+    });
+    return node;
+  };
+  fill($('#summary'),
+    section('labs', 'Labs', s.labs.length, labTable(s.labs)),
+    section('vitals', 'Vital signs', s.vitals.length, vitalTiles(s.vitals)),
+    section('visits', 'Recent visits', s.encounters.total, visitList(s.encounters)),
+    section('notes', 'Notes and reports', s.documents.total, noteList(s.documents)),
+    section('appointments', 'Upcoming appointments', s.appointments.upcoming.length, appointmentList(s.appointments)),
+    section('orders', 'Open orders', s.orders.length, orderList(s.orders)),
+    section('medications', 'Medications', s.medications.length, medicationList(s.medications)),
+    section('problems', 'Problems', s.problems.length, problemList(s.problems)));
+}
+// A value's flag: the record's interpretation, its own range, or a typical adult range (dashed).
+function flagMark(point) {
+  if (!point || !point.flag) return null;
+  const why = point.flag_source === 'typical range' ? `outside a typical adult range (${point.range}); the result has no range of its own`
+    : point.flag_source === 'record range' ? `outside the result's reference range (${point.range})` : 'as the result is interpreted in the record';
+  return h('span', { class: `flag ${point.flag}${point.flag_source === 'typical range' ? ' typical' : ''}`, title: `${FLAGS[point.flag]}: ${why}` },
+    point.flag, h('span', { class: 'sr-only' }, ` (${FLAGS[point.flag]})`));
+}
+function trendMark(row) {
+  if (!row.trend) return null;
+  const words = row.trend === 'same' ? 'unchanged' : `${row.trend} ${Math.abs(row.change)} ${unitText(row.latest.unit)}`.trim();
+  return h('span', { class: 'trend', title: `${cap(words)} since the result before (${fmtDate(row.previous.date)})` },
+    h('span', { 'aria-hidden': 'true' }, TRENDS[row.trend]), h('span', { class: 'sr-only' }, ` ${words}`));
+}
+// A value as recorded (13.0 stays 13.0, comparators stay), with a readable unit.
+const pointText = (point, bp) => (point.value !== null && point.value !== undefined && !bp
+  ? `${(point.text || '').split(' ')[0] || point.value} ${unitText(point.unit)}` : `${point.text || '—'}${bp ? ' ' + unitText(point.unit) : ''}`).trim();
+const valueLink = (point, quiet, bp) => h('a', { href: '#', class: 'value' + (quiet ? ' quiet' : ''), 'data-ref': point.ref, title: `Open this result (${fmtDate(point.date) || 'undated'})` }, pointText(point, bp));
+function labTable(labs) {
+  if (!labs.length) return emptyLine('No lab results in this chart.');
+  const shown = state.labsAll ? labs : labs.slice(0, 8);
+  const rows = shown.flatMap((row) => {
+    const open = state.openSeries.has(row.code), latest = row.latest, previous = row.previous;
+    const toggle = () => { open ? state.openSeries.delete(row.code) : state.openSeries.add(row.code); renderSummary(); };
+    const out = [h('tr', {},
+      h('th', { scope: 'row' }, row.count > 1
+        ? h('button', { type: 'button', class: 'linkish', 'aria-expanded': String(open), title: `Show every ${row.name} result`, onclick: toggle }, row.name, h('span', { class: 'muted small' }, ` ×${row.count}`))
+        : row.name),
+      h('td', { class: 'nowrap' }, valueLink(latest), flagMark(latest), trendMark(row)),
+      h('td', { class: 'nowrap muted' }, fmtDate(latest.date)),
+      h('td', { class: 'nowrap' }, previous ? [valueLink(previous, true), h('span', { class: 'muted small' }, ' ' + fmtDate(previous.date))] : h('span', { class: 'muted' }, '—')))];
+    if (open) {
+      out.push(h('tr', { class: 'series' }, h('td', { colspan: 4 }, h('ul', { class: 'series-list', 'aria-label': `${row.name} results, newest first` },
+        row.points.map((point) => h('li', {}, h('span', { class: 'muted' }, fmtDate(point.date)), h('span', {}, valueLink(point), flagMark(point)),
+          h('span', { class: 'muted' }, point.status && point.status !== 'final' ? point.status : '')))),
+        row.count > row.points.length ? h('div', { class: 'muted small' }, `Showing the latest ${row.points.length} of ${row.count}.`) : null)));
+    }
+    return out;
+  });
+  const dashed = (point) => !!point && !!point.flag && point.flag_source === 'typical range';
+  const typical = shown.some((row) => dashed(row.latest) || (state.openSeries.has(row.code) && row.points.some(dashed)));
+  return [
+    h('div', { class: 'scroll-x' }, h('table', { class: 'lab-table' },
+      h('thead', {}, h('tr', {}, ['Test', 'Latest', 'Date', 'Previous'].map((c) => h('th', { scope: 'col' }, c)))), h('tbody', {}, rows))),
+    labs.length > 8 ? h('button', { type: 'button', class: 'linkish small more', onclick: () => { state.labsAll = !state.labsAll; renderSummary(); } },
+      state.labsAll ? 'Show fewer tests' : `Show all ${labs.length} tests`) : null,
+    h('p', { class: 'legend' }, 'H high, L low. Arrows compare the latest result with the one before it.',
+      typical ? ' A dashed flag compares with a typical adult range because the result carries no range of its own.' : ''),
+  ];
+}
+function vitalTiles(vitals) {
+  if (!vitals.length) return emptyLine('No vital signs in this chart.');
+  return h('div', { class: 'vitals' }, vitals.map((row) => {
+    const bp = row.kind === 'bp', latest = row.latest;
+    return h('button', { type: 'button', class: 'vital', 'data-ref': latest.ref, title: `Open this reading (${row.name})` },
+      h('span', { class: 'v-name' }, row.name),
+      h('span', { class: 'v-val' }, pointText(latest, bp), flagMark(latest), trendMark(row)),
+      h('span', { class: 'v-meta' }, joined([fmtDate(latest.date), row.previous ? `before: ${pointText(row.previous, bp)}` : null])));
+  }));
+}
+const moreLink = (text, onclick) => h('button', { type: 'button', class: 'linkish small more', onclick }, text);
+function visitList(visits) {
+  if (!visits.total) return emptyLine('No visits in this chart.');
+  return [h('ul', { class: 'sum-list' }, visits.recent.map((e) => h('li', {}, h('button', { type: 'button', class: 'rowbtn', 'data-ref': e.ref },
+    h('span', { class: 'at' }, dateRange(e.start, e.end)),
+    h('span', { class: 'what' }, h('span', { class: 'k k-class c-' + (e.class_code || 'none') }, CLASSES[e.class_code] || cap(e.class) || 'Visit'), ' ', e.type_text || e.reason || ''),
+    h('span', { class: 'status' }, e.status),
+    e.reason || e.where ? h('span', { class: 'sub' }, joined([e.type_text ? e.reason : null, e.where]).join('')) : null)))),
+    visits.total > visits.recent.length ? moreLink(`All ${visits.total} visits in the full chart`, () => showView('chart')) : null];
+}
+const KIND = { report: 'Report', note: 'Note', composition: 'Document' };
+function noteList(documents) {
+  if (!documents.total) return emptyLine('No notes or reports in this chart.');
+  return [h('ul', { class: 'sum-list' }, documents.recent.map((d) => h('li', {}, h('button', { type: 'button', class: 'rowbtn', 'data-ref': d.ref },
+    h('span', { class: 'at' }, fmtDate(d.date) || 'undated'),
+    h('span', { class: 'what' }, h('span', { class: 'k k-' + d.kind }, KIND[d.kind]), ' ', d.label || cap(typeNoun(d.type))),
+    h('span', { class: 'status' }, d.authors.join(', ')),
+    d.snippet ? h('span', { class: 'sub' }, d.snippet) : null)))),
+    documents.total > documents.recent.length ? moreLink(`All ${documents.total} notes and reports in the full chart`, () => showView('chart')) : null];
+}
+function appointmentRow(a) {
+  return h('li', {}, h('button', { type: 'button', class: 'rowbtn', 'data-ref': a.ref },
+    h('span', { class: 'at' }, fmtDate(a.start, { time: true }) || 'no date'),
+    h('span', { class: 'what' }, a.what || 'Appointment', a.with.length ? h('span', { class: 'muted' }, ' with ' + a.with.join(', ')) : null),
+    h('span', { class: 'status' }, a.status)));
+}
+function appointmentList(appointments) {
+  return [
+    appointments.upcoming.length ? h('ul', { class: 'sum-list appts' }, appointments.upcoming.map(appointmentRow))
+      : emptyLine(appointments.total ? 'No upcoming appointments.' : 'No appointments in this chart.'),
+    appointments.past.length ? [h('div', { class: 'sub-head' }, 'Earlier or not booked'), h('ul', { class: 'sum-list appts' }, appointments.past.map(appointmentRow))] : null,
+  ];
+}
+function orderList(orders) {
+  if (!orders.length) return emptyLine('No open orders.');
+  return h('ul', { class: 'sum-list' }, orders.map((o) => h('li', {}, h('button', { type: 'button', class: 'rowbtn', 'data-ref': o.ref },
+    h('span', { class: 'at' }, o.ordered ? fmtDate(o.ordered) : 'no date'),
+    h('span', { class: 'what' }, o.text),
+    h('span', { class: 'status' }, o.status),
+    h('span', { class: 'sub' }, o.reports.length ? 'Report: ' + o.reports.map((r) => r.status).join(', ') : 'No report yet')))));
+}
+function medicationList(medications) {
+  if (!medications.length) return emptyLine('No active medications recorded.');
+  return h('ul', { class: 'sum-list' }, medications.map((m) => h('li', {}, h('button', { type: 'button', class: 'rowbtn', 'data-ref': m.ref },
+    h('span', { class: 'at' }, fmtDate(m.date) || '—'),
+    h('span', { class: 'what' }, m.text),
+    h('span', { class: 'status' }, m.source === 'reported' ? 'reported' : 'prescribed'),
+    m.dose ? h('span', { class: 'sub' }, m.dose) : null))));
+}
+function problemList(problems) {
+  if (!problems.length) return emptyLine('No problems recorded.');
+  return h('ul', { class: 'sum-list' }, problems.map((x) => h('li', {}, h('button', { type: 'button', class: 'rowbtn', 'data-ref': x.ref },
+    h('span', { class: 'at' }, fmtDate(x.date) || '—'),
+    h('span', { class: 'what' }, x.text),
+    h('span', { class: 'status' }, x.clinical_status || '')))));
+}
+
+// ---------- example questions ----------
+const VOICES = ['physician', 'nurse', 'clerical'];
+function renderExamples() {
+  for (const voice of VOICES) {
+    const tab = $('#voice-' + voice);
+    tab.setAttribute('aria-selected', String(voice === state.voice));
+    tab.tabIndex = voice === state.voice ? 0 : -1;
+  }
+  $('#example-list').setAttribute('aria-labelledby', 'voice-' + state.voice);
+  const list = $('#example-list');
+  if (!state.summary) { fill(list, h('span', { class: 'muted small' }, state.summaryError ? 'Examples need the summary, which did not load.' : 'Loading examples…')); return; }
+  const examples = state.summary.suggestions.filter((s) => s.voice === state.voice);
+  const limit = 4, all = state.expanded.has('examples');
+  fill(list, examples.length ? (all ? examples : examples.slice(0, limit)).map((s) => h('button', { type: 'button', class: 'example', onclick: () => {
+    $('#question').value = s.question;
+    $('#question').focus();
+  } }, s.question)) : h('span', { class: 'muted small' }, 'No example fits this chart.'),
+  examples.length > limit ? h('button', { type: 'button', class: 'linkish small', 'aria-expanded': String(all), onclick: () => {
+    all ? state.expanded.delete('examples') : state.expanded.add('examples');
+    renderExamples();
+  } }, all ? 'Fewer examples' : `${examples.length - limit} more`) : null);
+}
+function pickVoice(voice, focus) {
+  state.voice = voice;
+  storage.set('voice', voice);
+  renderExamples();
+  if (focus) $('#voice-' + voice).focus();
+}
+for (const voice of VOICES) $('#voice-' + voice).addEventListener('click', () => pickVoice(voice));
+$('.voice-tabs').addEventListener('keydown', (event) => {
+  const index = VOICES.indexOf(state.voice);
+  const next = { ArrowRight: (index + 1) % 3, ArrowLeft: (index + 2) % 3, Home: 0, End: 2 }[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  pickVoice(VOICES[next], true);
+});
+
+// ---------- console ----------
+function searchPath(type) {
+  const params = state.config.search_params[type] || [];
+  const p = state.patient;
+  if (type === 'Patient') return p.ref;
+  if (!params.includes('patient')) return null;
+  return `${type}?patient=${p.id}` + (params.includes('date') ? '&_sort=-date' : '') + '&_count=10';
+}
+function renderQuick() {
+  const p = state.patient;
+  const mrnQuery = p.mrn ? `Patient?identifier=${state.config.mrn_system}|${p.mrn}` : p.ref;
+  const items = [
+    ['Patient by MRN', mrnQuery],
+    ['Latest observations', `Observation?patient=${p.id}&_sort=-date&_count=10`],
+    ['Reports + results', `DiagnosticReport?patient=${p.id}&_include=DiagnosticReport:result&_count=10`],
+    ['Active orders', `ServiceRequest?patient=${p.id}&status=active`],
+    ['Active prescriptions', `MedicationRequest?patient=${p.id}&status=active`],
+    ['Capabilities', 'metadata'],
+  ];
+  $('#quick').replaceChildren(...items.map(([label, path]) => h('button', { type: 'button', class: 'chip', title: 'GET ' + path, onclick: () => runConsole({ method: 'GET', path }) }, label)));
+}
+function setMethod(method) {
+  $('#method').value = method;
+  $('#write-fields').hidden = method === 'GET';
+}
+$('#method').addEventListener('change', (event) => setMethod(event.target.value));
+// The sandbox changed (a write or a reset): refresh what shows the chart, now or when next shown.
+function updateSandbox(changes) {
+  const changed = changes !== null && state.changes !== null && changes !== state.changes;
+  state.changes = changes;
+  noteSandbox(changes);
+  if (!changed) return;
+  state.chartStale = state.resourceStale = true;
+  loadSummary(); // the patient header is always on screen
+  if (state.view === 'chart') loadChart();
+  if (state.view === 'resource') reloadResource();
+}
+function noteSandbox(changes) {
+  const node = $('#sandbox');
+  node.textContent = changes ? `sandbox copy · ${plural(changes, 'change')}` : changes === 0 ? 'sandbox copy · unchanged' : 'sandbox copy';
+  node.classList.toggle('changed', changes > 0);
+  const note = !!$('#banner .sandbox-note');
+  if (state.patient && note !== !!changes) renderBanner();
+}
+function bundleSummary(body) {
+  if (!body || typeof body !== 'object') return '';
+  if (body.resourceType === 'Bundle') {
+    const entries = (body.entry || []).length;
+    return `Bundle ${body.type || ''}${body.total !== undefined ? ` · total ${body.total}` : ''} · ${entries} entr${entries === 1 ? 'y' : 'ies'}`;
+  }
+  if (body.resourceType === 'OperationOutcome') return (body.issue || []).map((i) => i.diagnostics).join('; ');
+  return body.id ? `${body.resourceType}/${body.id}` : body.resourceType || '';
+}
+async function runConsole(request, { record = true } = {}) {
+  if (!state.patient) return;
+  const method = (request.method || 'GET').toUpperCase();
+  setMethod(method);
+  $('#path').value = request.path || '';
+  if (request.body !== undefined) $('#body').value = request.body ? JSON.stringify(request.body, null, 2) : '';
+  if (request.if_match !== undefined) $('#if-match').value = request.if_match || '';
+  if (request.if_none_exist !== undefined) $('#if-none-exist').value = request.if_none_exist || '';
+  let body = null;
+  if (method === 'POST' || method === 'PUT') {
+    const text = $('#body').value.trim();
+    if (text) {
+      try { body = JSON.parse(text); } catch (e) { return showResponseError('Body is not valid JSON: ' + e.message); }
+    }
+  }
+  const head = $('#response-head');
+  head.replaceChildren(backButton(), h('span', { class: 'spinner' }), h('span', { class: 'muted small' }, `${method} ${request.path || '(root)'}`));
+  try {
+    const result = await api('/api/fhir', {
+      session: state.session, patient: state.patient.id, method, path: request.path || '', body,
+      if_match: method === 'GET' ? '' : $('#if-match').value.trim(), if_none_exist: method === 'POST' ? $('#if-none-exist').value.trim() : '',
+    });
+    if (record && method === 'GET') state.history.push(request.path || '');
+    const headers = Object.entries(result.headers || {}).map(([k, v]) => `${k}: ${v}`).join('  ');
+    const shown = result.body || {};
+    const single = result.status < 300 && shown.id && isRef(`${shown.resourceType}/${shown.id}`) ? `${shown.resourceType}/${shown.id}` : null;
+    fill(head, backButton(),
+      h('span', { class: 'pill ' + (result.status < 300 ? 's-ok' : 's-err') }, result.status),
+      h('span', { class: 'pill m-' + method }, method),
+      h('span', { class: 'small' }, bundleSummary(result.body)),
+      headers ? h('span', { class: 'headers mono' }, headers) : null,
+      h('span', { class: 'spacer' }),
+      h('span', { class: 'muted small' }, `${result.ms} ms`),
+      single ? h('button', { type: 'button', class: 'ghost small', title: `What ${single} says and how it links`, onclick: () => openResource(single) }, 'Record view') : null,
+      h('button', { type: 'button', class: 'ghost small', onclick: () => navigator.clipboard && navigator.clipboard.writeText(JSON.stringify(result.body, null, 2)) }, 'Copy'));
+    $('#response').innerHTML = result.body === null ? '<span class="muted">(no body)</span>' : jsonHTML(result.body);
+    updateSandbox(result.changes);
+  } catch (error) {
+    showResponseError(error.message);
+  }
+}
+function backButton() {
+  const button = h('button', { type: 'button', class: 'ghost small', title: 'Previous GET', disabled: state.history.length < 2 }, '◀ Back');
+  button.addEventListener('click', () => {
+    if (state.history.length < 2) return;
+    state.history.pop();
+    runConsole({ method: 'GET', path: state.history[state.history.length - 1] }, { record: false });
+  });
+  return button;
+}
+function showResponseError(message) {
+  $('#response-head').replaceChildren(backButton(), h('span', { class: 'pill s-err' }, 'error'), h('span', { class: 'small' }, message));
+  $('#response').textContent = '';
+}
+$('#console-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  runConsole({ method: $('#method').value, path: $('#path').value.trim() });
+});
+async function resetChart() {
+  if (!state.patient) return;
+  if (!confirm('Discard every change made to this patient\'s chart copy in this browser session? The source data is never changed.')) return;
+  try {
+    await api('/api/reset', { session: state.session, patient: state.patient.id });
+  } catch (error) {
+    announce('Could not discard the changes: ' + error.message);
+    return;
+  }
+  updateSandbox(0);
+  announce('Changes discarded.');
+  if (state.consoleOpened) runConsole({ method: 'GET', path: state.history[state.history.length - 1] || state.patient.ref }, { record: false });
+}
+$('#reset').addEventListener('click', resetChart);
+document.addEventListener('click', (event) => {
+  const link = event.target.closest('[data-ref]');
+  if (!link || link.closest('.graph')) return;
+  event.preventDefault();
+  // Links in a console response browse the console; everywhere else they open the record view.
+  if (link.closest('#response')) runConsole({ method: 'GET', path: link.dataset.ref });
+  else openResource(link.dataset.ref);
+});
+document.addEventListener('keydown', (event) => {
+  if ((event.key !== 'Enter' && event.key !== ' ') || !(event.target instanceof Element)) return;
+  if (!event.target.matches('[data-ref][tabindex]')) return;
+  event.preventDefault();
+  openResource(event.target.dataset.ref);
+});
+
+// ---------- views: summary, full chart, record, console ----------
+const VIEWS = ['summary', 'chart', 'resource', 'console'];
+const visibleViews = () => VIEWS.filter((v) => v !== 'console' || state.advanced);
+function showView(name) {
+  if (name === 'console' && !state.advanced) name = 'summary';
+  state.view = name;
+  for (const view of VIEWS) {
+    const tab = $('#tab-' + view);
+    tab.setAttribute('aria-selected', String(view === name));
+    tab.tabIndex = view === name ? 0 : -1;
+    $('#view-' + view).hidden = view !== name;
+  }
+  if (name === 'summary' && state.summaryStale) loadSummary();
+  if (name === 'chart' && (!state.chart || state.chartStale)) loadChart();
+  if (name === 'resource' && state.resourceStale) reloadResource();
+  if (name === 'console' && state.patient && !state.consoleOpened) {
+    state.consoleOpened = true;
+    const p = state.patient;
+    runConsole({ method: 'GET', path: p.mrn ? `Patient?identifier=${state.config.mrn_system}|${p.mrn}` : p.ref });
+  }
+}
+for (const view of VIEWS) $('#tab-' + view).addEventListener('click', () => showView(view));
+$('.tabs').addEventListener('keydown', (event) => {
+  const views = visibleViews();
+  const index = views.indexOf(state.view);
+  const next = { ArrowRight: views[(index + 1) % views.length], ArrowLeft: views[(index + views.length - 1) % views.length], Home: views[0], End: views[views.length - 1] }[event.key];
+  if (!next) return;
+  event.preventDefault();
+  showView(next);
+  $('#tab-' + next).focus();
+});
+$('#widen').addEventListener('click', () => {
+  const wide = $('#columns').classList.toggle('wide');
+  $('#widen').setAttribute('aria-pressed', String(wide));
+  if (state.resource) { // lay the link graph out again for the new width
+    const scroll = $('#resource').scrollTop;
+    renderResource(state.resource);
+    $('#resource').scrollTop = scroll;
+  }
+});
+
+// ---------- full chart ----------
+const SCOPES = {
+  own: "This patient's records",
+  referenced: 'Shared records the chart references',
+  referencing: 'Shared records that reference the chart',
+};
+const KINDS = { report: 'Reports', note: 'Notes', composition: 'Documents' };
+async function loadChart() {
+  const patient = state.patient;
+  if (!patient) return;
+  state.chartStale = false;
+  if (!state.chart) fill($('#chart'), loading('Loading the full chart…'));
+  try {
+    const chart = await api('/api/chart', { session: state.session, patient: patient.id });
+    if (state.patient !== patient) return;
+    const scroll = state.chart ? $('#chart').scrollTop : 0;
+    state.chart = chart;
+    renderChart();
+    $('#chart').scrollTop = scroll;
+  } catch (error) {
+    if (state.patient === patient) fill($('#chart'), failure('Could not load the chart: ' + error.message, loadChart));
+  }
+}
+function renderChart() {
+  const chart = state.chart, docs = chart.documents, kinds = {};
+  for (const d of docs) kinds[d.kind] = (kinds[d.kind] || 0) + 1;
+  state.chartSummary = [plural(chart.total, 'record'), plural(chart.encounters.length, 'visit'),
+    ...Object.keys(KIND).filter((k) => kinds[k]).map((k) => `${kinds[k]} ${(kinds[k] === 1 ? KIND[k] : KINDS[k]).toLowerCase()}`)].join(' · ');
+  fill($('#chart'),
+    chartSection('encounters', 'Visits', chart.encounters.length, renderTimeline(chart)),
+    chartSection('documents', 'Notes and reports', docs.length, renderDocuments(docs, kinds)),
+    chartSection('records', 'All records by type', chart.total, renderGroups(chart.groups)));
+  applyChartFilter();
+}
+function chartSection(key, title, count, body) {
+  const node = h('details', { class: 'chart-sec', open: !state.closedSections.has(key) },
+    h('summary', {}, title, h('span', { class: 'count', 'data-total': count, style: 'margin-left:6px' }, fmtNum(count))), body);
+  node.addEventListener('toggle', () => (node.open ? state.closedSections.delete(key) : state.closedSections.add(key)));
+  return node;
+}
+// Newest first, with year markers and the as-of date the clinical suites treat as today.
+function renderTimeline(chart) {
+  if (!chart.encounters.length) return emptyLine('No visits in this chart.');
+  const list = h('ol', { class: 'timeline' });
+  const asOf = chart.as_of;
+  let year = null, marked = !asOf;
+  const markAsOf = () => { marked = true; list.append(h('li', { class: 'asof', 'data-filter': 'meta' }, `As of ${fmtDate(asOf)}, treated as today`)); };
+  for (const e of chart.encounters) {
+    if (!marked && day(e.start) && day(e.start) <= asOf) markAsOf();
+    const y = day(e.start).slice(0, 4) || 'Undated';
+    if (y !== year) { year = y; list.append(h('li', { class: 'year', 'data-filter': 'meta' }, y)); }
+    const linked = Object.entries(e.linked).map(([type, n]) => `${n} ${n === 1 ? typeNoun(type) : typeNoun(type) + 's'}`).join(' · ');
+    list.append(h('li', { class: 'enc c-' + (e.class_code || 'none'), 'data-ref': e.ref, tabindex: 0, title: e.ref,
+      'data-text': [e.ref, e.start, e.end, fmtDate(e.start), e.label, e.where, e.status, linked].join(' ').toLowerCase() },
+      h('div', { class: 'enc-top' }, h('span', { class: 'small' }, dateRange(e.start, e.end)),
+        h('span', { class: 'k k-class c-' + (e.class_code || 'none') }, CLASSES[e.class_code] || cap(e.class) || 'Visit'), h('span', {}, e.type_text),
+        h('span', { class: 'spacer' }), h('span', { class: 'muted small' }, e.status)),
+      e.reason || e.where ? h('div', { class: 'small' }, joined([e.reason, e.where])) : null,
+      h('div', { class: 'muted small' }, linked ? 'Linked: ' + linked : 'No other record points to this visit.')));
+  }
+  if (!marked) markAsOf();
+  return list;
+}
+function renderDocuments(docs, kinds) {
+  if (!docs.length) return emptyLine('No notes or reports in this chart.');
+  const present = Object.keys(KIND).filter((k) => kinds[k]);
+  if (!present.includes(state.docKind)) state.docKind = 'all';
+  const pick = (kind) => {
+    state.docKind = kind;
+    for (const button of $('#chart').querySelectorAll('[data-kind-filter]')) button.setAttribute('aria-pressed', String(button.dataset.kindFilter === kind));
+    applyChartFilter();
+  };
+  const filters = present.length < 2 ? null : h('div', { class: 'chips doc-kinds', role: 'group', 'aria-label': 'Show reports, notes or documents' },
+    ['all', ...present].map((kind) => h('button', { type: 'button', class: 'chip', 'data-kind-filter': kind, 'aria-pressed': String(state.docKind === kind), onclick: () => pick(kind) },
+      kind === 'all' ? 'All' : KINDS[kind], h('b', {}, kind === 'all' ? docs.length : kinds[kind]))));
+  const cards = docs.map((d) => h('article', { class: 'doc', 'data-ref': d.ref, 'data-kind': d.kind, tabindex: 0, title: d.ref,
+    'data-text': [d.ref, d.date, fmtDate(d.date), d.label, d.status, ...d.authors, d.snippet, KIND[d.kind]].join(' ').toLowerCase() },
+    h('div', { class: 'doc-top' }, h('span', { class: 'k k-' + d.kind }, KIND[d.kind]), h('span', { class: 'doc-title' }, d.label || d.ref),
+      h('span', { class: 'small muted' }, fmtDate(d.date) || 'undated')),
+    h('div', { class: 'small muted' }, joined([d.status, d.authors.join(', '), d.encounter ? h('span', {}, 'visit ', d.encounter.exists
+      ? h('a', { href: '#', class: 'ref', 'data-ref': d.encounter.ref, title: d.encounter.ref }, fmtDate(d.encounter.date) || d.encounter.ref)
+      : d.encounter.ref) : null])),
+    d.snippet ? h('div', { class: 'snippet' }, d.snippet) : null));
+  return [filters, h('div', { class: 'docs' }, cards)];
+}
+function renderGroups(groups) {
+  const out = [];
+  let scope = null;
+  for (const g of groups) {
+    if (g.scope !== scope) { scope = g.scope; out.push(h('div', { class: 'scope-head' }, SCOPES[scope] || scope)); }
+    const key = `${g.scope}|${g.type}`;
+    const path = g.scope === 'own' ? searchPath(g.type) : null;
+    const node = h('details', { class: 'group', 'data-type': g.type, 'data-scope': g.scope, open: state.openGroups.has(key) },
+      h('summary', {}, h('strong', {}, cap(typeNoun(g.type))), h('span', { class: 'muted small adv' }, g.type), h('span', { class: 'count' }, fmtNum(g.count)), h('span', { class: 'spacer' }),
+        path ? h('button', { type: 'button', class: 'ghost small adv', title: 'GET ' + path,
+          onclick: (event) => { event.preventDefault(); showView('console'); runConsole({ method: 'GET', path }); } }, 'Search in console') : null),
+      h('ul', { class: 'rec-list' }, g.records.map((r) => h('li', { class: 'rec', 'data-ref': r.ref, tabindex: 0, title: r.ref,
+        'data-text': [r.ref, r.date, fmtDate(r.date), r.label, r.status, typeNoun(g.type)].join(' ').toLowerCase() },
+        h('span', { class: 'small muted' }, fmtDate(r.date) || '—'),
+        h('span', { class: 'lbl' }, r.label || h('span', { class: 'mono muted' }, r.ref)),
+        h('span', { class: 'muted small' }, r.status)))));
+    // Groups the filter opened are not remembered as opened by the user.
+    node.addEventListener('toggle', () => { if (!node.dataset.auto) (node.open ? state.openGroups.add(key) : state.openGroups.delete(key)); });
+    out.push(node);
+  }
+  return out;
+}
+function applyChartFilter() {
+  if (!state.chart) return;
+  const root = $('#chart'), query = $('#chart-filter').value.trim().toLowerCase();
+  let matches = 0;
+  for (const node of root.querySelectorAll('[data-text]')) {
+    const kindOk = !node.dataset.kind || state.docKind === 'all' || node.dataset.kind === state.docKind;
+    node.hidden = !kindOk || (!!query && !node.dataset.text.includes(query));
+    if (!node.hidden && node.classList.contains('rec')) matches += 1;
+  }
+  for (const node of root.querySelectorAll('[data-filter="meta"]')) node.hidden = !!query;
+  for (const section of root.querySelectorAll('details.chart-sec')) { // "3 of 14" while filtering
+    const count = section.querySelector(':scope > summary .count'), total = Number(count.dataset.total);
+    const shown = section.querySelectorAll('[data-text]:not([hidden])').length;
+    count.textContent = query || shown !== total ? `${fmtNum(shown)} of ${fmtNum(total)}` : fmtNum(total);
+  }
+  for (const group of root.querySelectorAll('details.group')) {
+    const hits = group.querySelectorAll('.rec:not([hidden])').length;
+    group.hidden = !!query && !hits;
+    if (query && hits && !group.open) { group.dataset.auto = '1'; group.open = true; }
+    if (!query && group.dataset.auto) { group.open = false; delete group.dataset.auto; }
+  }
+  $('#chart-summary').textContent = query ? plural(matches, 'matching record') : state.chartSummary;
+}
+$('#chart-filter').addEventListener('input', applyChartFilter);
+
+// ---------- record view ----------
+function renderTrail() {
+  $('#res-back').disabled = state.trailIndex <= 0;
+  $('#res-forward').disabled = state.trailIndex >= state.trail.length - 1;
+  if (!state.trail.length) {
+    $('#res-crumbs').replaceChildren();
+    fill($('#resource'), h('div', { class: 'empty' }, 'Open a record from the summary, the full chart or an answer\'s sources to see what it says and what it links to.'));
+    return;
+  }
+  const first = Math.max(0, state.trail.length - 6);
+  const crumbs = state.trail.slice(first).map((key, i) => {
+    const index = first + i, [type, id] = key.split('/');
+    const text = state.advanced ? `${type}/${clip(id, 9)}` : cap(typeNoun(type));
+    return index === state.trailIndex ? h('strong', { title: key }, text)
+      : h('a', { href: '#', title: key, onclick: (event) => { event.preventDefault(); event.stopPropagation(); state.trailIndex = index; openResource(key, { record: false }); } }, text);
+  });
+  fill($('#res-crumbs'), first ? '… › ' : null, joined(crumbs, ' › '));
+}
+async function openResource(key, { record = true } = {}) {
+  const patient = state.patient;
+  if (!patient || !key) return;
+  if (record && state.trail[state.trailIndex] !== key) {
+    state.trail = [...state.trail.slice(0, state.trailIndex + 1), key];
+    state.trailIndex = state.trail.length - 1;
+  }
+  state.resourceStale = false;
+  showView('resource');
+  renderTrail();
+  const body = $('#resource');
+  body.setAttribute('aria-busy', 'true');
+  if (!state.resource || state.resource.ref !== key) fill(body, loading('Opening the record…'));
+  try {
+    const view = await api('/api/resource', { session: state.session, patient: patient.id, ref: key });
+    if (state.patient !== patient || state.trail[state.trailIndex] !== key) return; // superseded
+    const scroll = state.resource && state.resource.ref === key ? body.scrollTop : 0;
+    renderResource(view);
+    body.scrollTop = scroll;
+  } catch (error) {
+    if (state.patient === patient && state.trail[state.trailIndex] === key) {
+      state.resource = null;
+      fill(body, failure(error.message));
+    }
+  } finally {
+    body.removeAttribute('aria-busy');
+  }
+}
+function reloadResource() {
+  state.resourceStale = false;
+  if (state.trailIndex >= 0) openResource(state.trail[state.trailIndex], { record: false });
+}
+function moveInTrail(delta) {
+  const index = state.trailIndex + delta;
+  if (index < 0 || index >= state.trail.length) return;
+  state.trailIndex = index;
+  openResource(state.trail[index], { record: false });
+}
+$('#res-back').addEventListener('click', () => moveInTrail(-1));
+$('#res-forward').addEventListener('click', () => moveInTrail(1));
+
+function renderResource(view) {
+  state.resource = view;
+  const r = view.readable;
+  const where = { own: "this patient's record", shared: 'shared record, not tied to a patient', other: 'another patient\'s record' }[view.scope];
+  const parts = [h('div', { class: 'res-head' },
+    h('div', { class: 'row' }, h('span', { class: 'k k-type' }, cap(typeNoun(view.type))),
+      h('span', { class: 'adv pill m-GET' }, view.type), h('code', { class: 'adv small' }, view.ref), h('span', { class: 'muted small' }, where),
+      h('span', { class: 'spacer' }),
+      h('button', { type: 'button', class: 'small adv', title: 'GET ' + view.ref, onclick: () => { showView('console'); runConsole({ method: 'GET', path: view.ref }); } }, 'Open in FHIR console')),
+    h('div', { class: 'res-title' }, view.label || cap(typeNoun(view.type))),
+    h('div', { class: 'muted small' }, joined([fmtDate(view.date, { time: true }), view.status])))];
+  if (view.scope === 'other') parts.push(h('div', { class: 'warning' }, `This record belongs to another patient in the same shard (${view.owner}).`));
+  if (r.facts.length) {
+    parts.push(h('dl', { class: 'facts' }, r.facts.map((f) => [
+      h('dt', {}, h('span', { class: 'basic-only' }, f.label || f.field), h('span', { class: 'adv mono' }, f.field)),
+      h('dd', {}, f.refs ? joined(f.refs.map(refLink), ', ') : factText(f))])));
+  }
+  if (r.conclusion) parts.push(h('div', { class: 'block' }, 'Conclusion'), h('p', { class: 'conclusion' }, r.conclusion));
+  if (r.results && r.results.length) parts.push(h('div', { class: 'block' }, view.type === 'Observation' ? 'Panel members' : 'Results'), resultsTable(r.results));
+  for (const attachment of r.attachments || []) parts.push(...renderAttachment(attachment, view.type === 'DiagnosticReport' ? 'Presented form' : 'Attachment'));
+  if (r.sections && r.sections.length) parts.push(h('div', { class: 'block' }, 'Sections'), ...r.sections.map(renderSection));
+  parts.push(h('div', { class: 'block' }, `Linked records: ${view.incoming.length} link here, this links to ${view.outgoing.length}`),
+    h('div', { class: 'adv' }, linkGraph(view)), linkColumns(view));
+  if (r.narrative) parts.push(h('div', { class: 'block' }, 'Narrative'), h('div', { class: 'muted' }, r.narrative));
+  parts.push(h('details', { class: 'raw adv' }, h('summary', {}, 'JSON'), h('pre', { class: 'code json', html: jsonHTML(view.resource) })));
+  fill($('#resource'), parts);
+}
+// Dates in readable facts read as dates; everything else as written.
+const factText = (f) => (/^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/.test(f.text) ? fmtDate(f.text, { time: true }) : f.text);
+function refLink(item) {
+  if (!item.exists) return h('span', { class: 'mono muted', title: 'Not a record in this shard' }, item.ref);
+  return [h('a', { href: '#', class: 'ref', 'data-ref': item.ref, title: item.ref }, item.label || cap(typeNoun(item.type))), ' ',
+    h('span', { class: 'muted small' }, typeNoun(item.type)), h('span', { class: 'adv mono muted small' }, ' ' + item.ref)];
+}
+function resultsTable(rows) {
+  return h('div', { class: 'scroll-x' }, h('table', { class: 'answer-table' },
+    h('tr', {}, ['Test', 'Value', 'Flag', 'Reference range', 'Date', 'Status'].map((c) => h('th', { scope: 'col' }, c))),
+    rows.map((row) => (row.exists
+      ? h('tr', {}, h('td', { style: row.depth ? `padding-left:${8 + row.depth * 16}px` : null },
+        h('a', { href: '#', class: 'ref', 'data-ref': row.ref, title: row.ref }, row.name || row.ref)),
+        h('td', {}, row.value || (row.members ? h('span', { class: 'muted' }, `panel of ${row.members}`) : '')),
+        h('td', {}, row.flag), h('td', {}, row.range), h('td', { class: 'nowrap' }, fmtDate(row.date)), h('td', {}, row.status))
+      : h('tr', {}, h('td', { colspan: 6, class: 'mono muted' }, `${row.ref} (not in this shard)`))))));
+}
+function renderAttachment(a, fallback) {
+  const json = /json/i.test(a.content_type || '');
+  return [
+    h('div', { class: 'block' }, a.title || fallback),
+    h('div', { class: 'muted small' }, joined([a.content_type || 'no content type', typeof a.bytes === 'number' ? plural(a.bytes, 'byte') : null, a.language, a.creation ? 'created ' + fmtDate(a.creation) : null])),
+    a.text === null ? null : json ? h('pre', { class: 'doc-text json', html: highlight(a.text) }) : h('pre', { class: 'doc-text' }, a.text),
+    a.truncated ? h('div', { class: 'muted small' }, `Showing the first ${fmtNum(a.text.length)} characters.`) : null,
+    a.note ? h('div', { class: 'muted small' }, a.note) : null,
+    a.url ? h('div', { class: 'small' }, 'URL: ', h('code', {}, a.url)) : null,
+  ];
+}
+function renderSection(section) {
+  return h('div', { style: `margin: 0 0 8px ${section.depth * 16}px` }, h('strong', {}, section.title || 'Untitled section'),
+    section.text ? h('div', { class: 'small', style: 'white-space:pre-wrap' }, section.text) : null,
+    section.entries.length ? h('ul', { class: 'links' }, section.entries.map(linkItem)) : null);
+}
+function linkColumns(view) {
+  return h('div', { class: 'link-cols' },
+    h('div', {}, h('div', { class: 'label' }, `Links here (${view.incoming.length})`), linkList(view.incoming, 'in')),
+    h('div', {}, h('div', { class: 'label' }, `Links to (${view.outgoing.length})`), linkList(view.outgoing, 'out')));
+}
+// Long lists are grouped by field and type; the graph's grouped nodes open these groups.
+function linkList(items, side) {
+  if (!items.length) return emptyLine(side === 'in' ? 'No record in this shard links here.' : 'It links to no other record.');
+  if (items.length <= 12) return h('ul', { class: 'links' }, items.map(linkItem));
+  const groups = new Map();
+  for (const item of items) {
+    const key = `${side}|${item.type}|${item.path}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
+  }
+  return [...groups].map(([key, list]) => h('details', { class: 'link-group', 'data-group': key, open: list.length <= 3 },
+    h('summary', {}, h('span', { class: 'path' }, h('span', { class: 'basic-only' }, list[0].relation || ''), h('span', { class: 'adv mono' }, list[0].path)), ' ',
+      cap(typeNoun(list[0].type || 'external')), h('span', { class: 'count', style: 'margin-left:6px' }, list.length)),
+    h('ul', { class: 'links' }, list.map(linkItem))));
+}
+function linkItem(item) {
+  return h('li', {},
+    h('div', { class: 'row' }, item.path ? h('span', { class: 'path' }, h('span', { class: 'basic-only' }, item.relation || ''), h('span', { class: 'adv mono' }, item.path)) : null,
+      item.exists ? h('a', { href: '#', class: 'ref', 'data-ref': item.ref, title: item.ref }, item.label || cap(typeNoun(item.type)))
+        : h('span', { class: 'mono small muted', title: 'Not a record in this shard' }, item.ref),
+      h('span', { class: 'spacer' }), item.date ? h('span', { class: 'muted small when' }, fmtDate(item.date)) : null),
+    h('div', { class: 'small muted' }, cap(typeNoun(item.type)), h('span', { class: 'adv mono' }, ' · ' + item.ref)));
+}
+
+// ---------- link graph (Advanced): the record, what links here (left) and what it links to (right) ----------
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function svg(tag, attrs, ...children) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attrs || {})) if (value !== null && value !== undefined && value !== false) node.setAttribute(key, value);
+  for (const child of children.flat()) if (child !== null && child !== undefined && child !== false) node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  return node;
+}
+// One node per linked resource; past `max`, one per type and field, then a remainder.
+function graphNodes(items, side, max = 7) {
+  const byRef = new Map();
+  for (const item of items) {
+    const node = byRef.get(item.ref) || { ...item, paths: [] };
+    if (!node.paths.includes(item.path)) node.paths.push(item.path);
+    byRef.set(item.ref, node);
+  }
+  const nodes = [...byRef.values()];
+  if (nodes.length <= max) return nodes;
+  const groups = new Map();
+  for (const node of nodes) {
+    const key = `${side}|${node.type}|${node.paths[0]}`;
+    if (!groups.has(key)) groups.set(key, { key, type: node.type, paths: [node.paths[0]], members: [] });
+    groups.get(key).members.push(node);
+  }
+  const size = (n) => (n.members ? n.members.length : 1);
+  const out = [...groups.values()].map((g) => (g.members.length === 1 ? g.members[0] : g)).sort((a, b) => size(b) - size(a));
+  if (out.length > max) out.push({ more: out.splice(max - 1).reduce((n, g) => n + size(g), 0), paths: [] });
+  return out;
+}
+// Each node names the type, the field the reference sits in, and the record.
+function graphNode(node, x, y, width, height, chars) {
+  let title, via = `via ${node.paths.join(', ')}`, sub, tip, attrs = {};
+  if (node.more) {
+    [title, via, sub, tip, attrs] = [`+${node.more} more`, '', 'listed below', `${node.more} more linked resources`, { 'data-more': '1' }];
+  } else if (node.members) {
+    const count = ` ×${node.members.length}`; // clip the type, never the count
+    title = clip(node.type || 'External', chars - count.length) + count;
+    sub = 'open the list';
+    tip = node.members.slice(0, 15).map((m) => m.ref + (m.label ? ' · ' + m.label : '')).join('\n') + (node.members.length > 15 ? '\n…' : '');
+    attrs = { 'data-group': node.key };
+  } else {
+    title = node.type || 'External';
+    sub = node.exists ? node.label || node.ref.split('/').pop() : 'not in this shard';
+    tip = `${node.ref} (${via})${node.label ? '\n' + node.label : ''}`;
+    if (node.exists) attrs = { 'data-node-ref': node.ref };
+  }
+  const active = Object.keys(attrs).length > 0;
+  return svg('g', { class: 'g-node' + (active ? ' link' : ''), transform: `translate(${x},${y})`, tabindex: active ? 0 : null, role: active ? 'button' : null, 'aria-label': active ? tip.split('\n')[0] : null, ...attrs },
+    svg('title', {}, tip), svg('rect', { width, height, rx: 7 }),
+    svg('text', { x: 8, y: 14, class: 'g-type' }, clip(title, chars)),
+    svg('text', { x: 8, y: 27, class: 'g-path' }, clip(via, chars + 3)),
+    svg('text', { x: 8, y: 39, class: 'g-sub' }, clip(sub, chars + 2)));
+}
+function linkGraph(view) {
+  const left = graphNodes(view.incoming, 'in'), right = graphNodes(view.outgoing, 'out');
+  const width = Math.round(Math.max(380, Math.min(980, $('#resource').clientWidth - 40)));
+  const nodeW = Math.round(Math.min(210, width * 0.28)), gap = (width - 3 * nodeW) / 2;
+  const nodeH = 46, rowH = 54, top = 22, centerH = 50;
+  const rows = Math.max(left.length, right.length, 2), height = top + rows * rowH;
+  const chars = Math.floor((nodeW - 14) / 6.2);
+  const cx = nodeW + gap, cy = top + (rows * rowH - centerH) / 2, cmid = cy + centerH / 2;
+  const arrow = 'g-arrow-' + Math.random().toString(36).slice(2, 8);
+  const root = svg('svg', { viewBox: `0 0 ${width} ${height}`, width, height, role: 'img',
+    'aria-label': `${view.ref} is referenced by ${view.incoming.length} and references ${view.outgoing.length} resources; the lists below hold every link.` },
+    svg('defs', {}, svg('marker', { id: arrow, viewBox: '0 0 8 8', refX: 7.5, refY: 4, markerWidth: 6, markerHeight: 6, orient: 'auto' },
+      svg('path', { d: 'M0,0 L8,4 L0,8 z', class: 'g-arrowhead' }))),
+    svg('text', { x: 0, y: 12, class: 'g-head' }, 'REFERENCED BY'),
+    svg('text', { x: width, y: 12, class: 'g-head', 'text-anchor': 'end' }, 'REFERENCES'));
+  const column = (nodes) => nodes.map((node, i) => [node, top + ((rows - nodes.length) * rowH) / 2 + i * rowH + (rowH - nodeH) / 2]);
+  const curve = (x1, y1, x2, y2) => svg('path', { class: 'g-edge', d: `M${x1},${y1} C${x1 + gap / 2},${y1} ${x2 - gap / 2},${y2} ${x2},${y2}`, 'marker-end': `url(#${arrow})` });
+  const nodes = [];
+  for (const [node, y] of column(left)) {
+    root.append(curve(nodeW, y + nodeH / 2, cx, cmid));
+    nodes.push(graphNode(node, 0, y, nodeW, nodeH, chars));
+  }
+  for (const [node, y] of column(right)) {
+    root.append(curve(cx + nodeW, cmid, width - nodeW, y + nodeH / 2));
+    nodes.push(graphNode(node, width - nodeW, y, nodeW, nodeH, chars));
+  }
+  if (!left.length) nodes.push(svg('text', { x: nodeW / 2, y: cmid + 4, class: 'g-sub', 'text-anchor': 'middle' }, 'nothing'));
+  if (!right.length) nodes.push(svg('text', { x: width - nodeW / 2, y: cmid + 4, class: 'g-sub', 'text-anchor': 'middle' }, 'nothing'));
+  root.append(...nodes, svg('g', { class: 'g-node g-center', transform: `translate(${cx},${cy})` },
+    svg('title', {}, view.ref), svg('rect', { width: nodeW, height: centerH, rx: 8 }),
+    svg('text', { x: 8, y: 15, class: 'g-type' }, clip(view.type, chars)),
+    svg('text', { x: 8, y: 29, class: 'g-sub' }, clip(view.label || '', chars + 2)),
+    svg('text', { x: 8, y: 42, class: 'g-id' }, clip(view.ref.split('/')[1], chars + 2))));
+  const box = h('div', { class: 'graph' }, root);
+  // Record nodes open the record; grouped nodes open their group in the lists below.
+  const activate = (node) => {
+    if (node.dataset.nodeRef) { openResource(node.dataset.nodeRef); return; }
+    const group = node.dataset.group && [...$('#resource').querySelectorAll('.link-group')].find((g) => g.dataset.group === node.dataset.group);
+    if (group) group.open = true;
+    (group || $('#resource .link-cols')).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+  box.addEventListener('click', (event) => { const node = event.target.closest('[data-node-ref], [data-group], [data-more]'); if (node) activate(node); });
+  box.addEventListener('keydown', (event) => {
+    const node = event.target.closest('[data-node-ref], [data-group], [data-more]');
+    if (node && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); activate(node); }
+  });
+  return box;
+}
+
+// ---------- answers ----------
+// The page walks an answer as the server does (answer_entries in app.py): a list's items; an
+// object's fields, with a list field item by item. Each part gets its sources (final.claims).
+const DATE_VALUE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/;
+const REF_IN_TEXT = /\b[A-Z][A-Za-z]+\/[A-Za-z0-9\-.]{1,64}/g;
+const NAME_KEYS = /^(name|medication|drug|test|analyte|title|description|display|code|type|item|study|order)$/i;
+const DATE_KEYS = /date|time|when|effective|issued|ordered|start/i;
+const isNumberish = (v) => typeof v === 'number' || (typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v));
+const isMeasurement = (o) => !!o && typeof o === 'object' && !Array.isArray(o) && isNumberish(o.value) && typeof o.unit === 'string';
+function recordLink(ref, ctx) {
+  const row = ctx.sources.get(ref);
+  if (row && !row.exists) return h('span', { class: 'mono muted', title: 'Not a record in this chart' }, ref);
+  return h('a', { href: '#', class: 'ref', 'data-ref': ref, title: 'Open ' + ref }, row && row.label ? row.label : ref);
+}
+function scalar(value, ctx) {
+  if (value === null || value === undefined || value === '') return h('span', { class: 'muted' }, 'not recorded');
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'number') return String(value);
+  const text = String(value);
+  if (DATE_VALUE.test(text)) return fmtDate(text, { time: true });
+  if (isRef(text)) return recordLink(text, ctx);
+  if (ctx.names[text]) return `${ctx.names[text]} (${text})`;
+  if (/^[a-z]+(-[a-z]+)+$/.test(text)) return text.replace(/-/g, ' '); // status codes such as not-done
+  return prose(text, ctx);
+}
+function prose(text, ctx) {
+  const parts = [];
+  let last = 0;
+  for (const m of text.matchAll(REF_IN_TEXT)) {
+    if (!isRef(m[0])) continue;
+    parts.push(text.slice(last, m.index), recordLink(m[0], ctx));
+    last = m.index + m[0].length;
+  }
+  parts.push(text.slice(last));
+  return parts;
+}
+function nested(value, ctx) {
+  if (value === null || typeof value !== 'object') return scalar(value, ctx);
+  if (Array.isArray(value)) return value.length ? joined(value.map((v) => nested(v, ctx)), ', ') : h('span', { class: 'muted' }, 'none');
+  if (isMeasurement(value)) return measurement(value, ctx);
+  const entries = Object.entries(value);
+  if (!entries.length) return h('span', { class: 'muted' }, 'none');
+  return joined(entries.map(([k, v]) => h('span', { class: 'kv' }, h('span', { class: 'k' }, humanize(k).toLowerCase() + ' '), nested(v, ctx))), '; ');
+}
+// {code, date, value, unit} reads as "Hemoglobin (718-7): 11.1 g/dL on Jun 6, 2023".
+function measurement(o, ctx) {
+  const keys = Object.keys(o);
+  const nameKey = keys.find((k) => k !== 'value' && k !== 'unit' && NAME_KEYS.test(k) && typeof o[k] !== 'object');
+  const dateKey = keys.find((k) => k !== 'value' && k !== 'unit' && k !== nameKey && DATE_KEYS.test(k) && typeof o[k] === 'string');
+  const rest = keys.filter((k) => !['value', 'unit', nameKey, dateKey].includes(k));
+  return [nameKey ? [scalar(o[nameKey], ctx), ': '] : null,
+    h('strong', {}, `${o.value} ${unitText(o.unit)}`.trim()),
+    dateKey ? ` on ${fmtDate(o[dateKey], { time: true })}` : null,
+    rest.map((k) => [' · ', h('span', { class: 'kv' }, h('span', { class: 'k' }, humanize(k) + ': '), nested(o[k], ctx))])];
+}
+// One part of an answer: a value, or an object led by its name with its other fields after it.
+function part(value, ctx) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return nested(value, ctx);
+  if (isMeasurement(value)) return measurement(value, ctx);
+  const keys = Object.keys(value);
+  if (!keys.length) return h('span', { class: 'muted' }, 'none');
+  const lead = keys.find((k) => NAME_KEYS.test(k) && value[k] !== null && typeof value[k] !== 'object');
+  const rest = keys.filter((k) => k !== lead);
+  return joined([lead ? h('strong', {}, scalar(value[lead], ctx)) : null,
+    ...rest.map((k) => h('span', { class: 'kv' }, h('span', { class: 'k' }, humanize(k) + ': '), nested(value[k], ctx)))]);
+}
+function sourceChips(claim, ctx) {
+  if (!claim || !claim.sources.length) return null;
+  return h('span', { class: 'src-chips' }, claim.sources.map((ref) => {
+    const row = ctx.sources.get(ref) || { ref, type: ref.split('/')[0], label: '', date: null };
+    const when = row.date ? fmtDate(row.date) : '';
+    const tip = `${cap(typeNoun(row.type))}${when ? ', ' + when : ''}: ${row.label || ref}${claim.cited ? '' : '. Read while searching, not cited in the answer.'}`;
+    return h('a', { href: '#', class: 'src-chip' + (claim.cited ? '' : ' uncited'), 'data-ref': ref, title: tip, 'aria-label': 'Source: ' + tip },
+      clip(row.label || cap(typeNoun(row.type)), 34) + (when ? ' · ' + when : ''));
+  }));
+}
+function answerBody(shown, ctx) {
+  const claim = (path) => ctx.claims.get(JSON.stringify(path));
+  const items = (list, path) => (list.length
+    ? h('ul', { class: 'ans-list' }, list.map((item, i) => h('li', {}, part(item, ctx), sourceChips(claim([...path, i]), ctx))))
+    : h('div', { class: 'muted small' }, 'None found'));
+  if (shown === null || typeof shown !== 'object') return h('div', { class: 'answer-body' }, h('p', { class: 'answer-text' }, scalar(shown, ctx), sourceChips(claim([]), ctx)));
+  if (Array.isArray(shown)) return h('div', { class: 'answer-body' }, items(shown, []));
+  return h('div', { class: 'answer-body' }, Object.entries(shown).map(([key, value]) => (Array.isArray(value)
+    ? h('div', { class: 'ans-group' }, h('div', { class: 'ans-key' }, humanize(key), h('span', { class: 'count' }, fmtNum(value.length))), items(value, [key]))
+    : h('div', { class: 'ans-row' }, h('div', { class: 'ans-key' }, humanize(key)), h('div', { class: 'ans-val' }, part(value, ctx), sourceChips(claim([key]), ctx))))));
+}
+function verdict(trace) {
+  const v = trace.verification || { state: 'none', supporting: [], unchecked: [] };
+  const n = v.supporting.length, m = v.unchecked.length;
+  if (v.state === 'verified') return { cls: 'ok', icon: '✓', text: `Verified from ${plural(n, 'record')}`, note: `Each cited record is in this chart and was read while answering${v.patient ? '; the patient was matched by MRN' : ''}.` };
+  if (v.state === 'partial') return { cls: 'warn', icon: '!', text: `Verified from ${n} of ${plural(n + m, 'cited record')}`, note: 'Some citations could not be checked: ' + v.unchecked.map((u) => `${u.ref} (${u.reason})`).join('; ') + '.' };
+  if (v.state === 'unsupported') return { cls: 'warn', icon: '!', text: 'No supporting records cited', note: 'The answer does not point to a chart record that backs it. Check the steps before relying on it.' };
+  if (v.state === 'not_found') return { cls: 'none', icon: '○', text: 'Could not find this in the chart', note: null };
+  if (v.state === 'unreadable') return { cls: 'warn', icon: '!', text: 'Not checked', note: 'The reply was not in the expected answer format, so it is shown as written and its sources cannot be checked.' };
+  const reason = trace.error ? trace.error + hintFor(trace.error)
+    : trace.stop_reason === 'max_turns' ? `Stopped after ${plural(trace.turns, 'model call')} without an answer.` : 'The run ended without an answer.';
+  return { cls: 'err', icon: '×', text: 'No answer', note: reason };
+}
+const searches = (trace) => trace.steps.filter((s) => s.type === 'tool' && !s.write);
+function changeBlock(trace) {
+  const made = trace.changes || [], refused = trace.refused_changes || [];
+  if (!made.length && !refused.length) return h('div', { class: 'no-change muted' }, 'Nothing in the chart was changed.');
+  const item = (c) => h('li', {}, h('span', { class: 'chg-verb' }, c.verb), ` ${c.noun} `,
+    c.exists ? h('a', { href: '#', class: 'ref', 'data-ref': c.ref, title: c.ref }, c.label ? `“${c.label}”` : c.ref) : h('span', {}, c.label ? `“${c.label}”` : c.ref),
+    c.fields.length ? h('ul', { class: 'chg-fields' }, c.fields.map((f) => h('li', {}, h('span', { class: 'k' }, f.label + ': '),
+      f.before !== null && f.before !== undefined ? [h('del', {}, f.before || 'empty'), ' → '] : null,
+      f.after !== null && f.after !== undefined ? h('ins', {}, f.after || 'empty') : h('span', { class: 'muted' }, 'removed')))) : null);
+  return h('div', { class: 'changes' },
+    made.length ? [h('div', { class: 'changes-head' }, `Changed in this session's copy of the chart (${plural(made.length, 'change')})`), h('ul', {}, made.map(item))] : null,
+    refused.length ? [h('div', { class: 'changes-head refused' }, 'Tried but not saved'),
+      h('ul', {}, refused.map((r) => h('li', {}, r.plain, h('span', { class: 'muted' }, ' — ' + r.outcome))))] : null);
+}
+function renderAnswer(run, trace) {
+  const final = trace.final, v = verdict(trace);
+  const ctx = {
+    names: (final && final.names) || {},
+    claims: new Map(((final && final.claims) || []).map((c) => [JSON.stringify(c.path), c])),
+    sources: new Map((trace.sources || []).map((row) => [row.ref, row])),
+  };
+  const card = h('section', { class: 'answer ' + v.cls, 'aria-label': 'Answer' },
+    h('div', { class: 'answer-head' }, h('span', { class: 'answer-title' }, 'Answer'), h('span', { class: 'verdict ' + v.cls }, h('span', { 'aria-hidden': 'true' }, v.icon + ' '), v.text)));
+  const state_ = trace.verification ? trace.verification.state : 'none';
+  if (state_ === 'not_found') {
+    const searched = searches(trace);
+    card.append(h('div', { class: 'answer-body' }, h('p', { class: 'answer-text' }, 'Could not find this in the chart.'),
+      searched.length ? [h('div', { class: 'small muted' }, 'What was searched:'),
+        h('ul', { class: 'searched' }, searched.slice(0, 8).map((s) => h('li', {}, s.plain, s.outcome ? ' — ' + s.outcome : '')))] : null));
+  } else if (final) {
+    card.append(answerBody(final.shown, ctx));
+  }
+  if (v.note) card.append(h('div', { class: 'verdict-note' }, v.note));
+  const cited = (trace.sources || []).filter((row) => row.cited);
+  if (cited.length && state_ !== 'not_found') {
+    card.append(h('div', { class: 'sources-line' }, h('span', { class: 'label' }, 'Sources'),
+      cited.map((row) => (row.exists
+        ? h('a', { href: '#', class: 'src-chip', 'data-ref': row.ref, title: `${cap(typeNoun(row.type))}: ${row.label || row.ref}` }, clip(row.label || cap(typeNoun(row.type)), 34) + (row.date ? ' · ' + fmtDate(row.date) : ''))
+        : h('span', { class: 'src-chip missing', title: 'Cited, but not a record in this chart' }, row.ref)))));
+  }
+  if (final || trace.changes.length) card.append(changeBlock(trace));
+  run.answer.replaceWith(card);
+  run.answer = card;
+  announce(`Answer ready. ${v.text}.`);
+}
+
+// ---------- runs ----------
+const usageText = (usage) => {
+  if (!usage) return null;
+  const parts = [];
+  if (usage.prompt_tokens !== undefined) parts.push(`${fmtNum(usage.prompt_tokens)} in`);
+  if (usage.completion_tokens !== undefined) parts.push(`${fmtNum(usage.completion_tokens)} out`);
+  return parts.length ? parts.join(' / ') + ' tokens' : null;
+};
+function toolRequest(args) {
+  if (args && typeof args === 'object' && !Array.isArray(args)) return { method: String(args.method || '?').toUpperCase(), path: args.path ?? '' };
+  return { method: '?', path: typeof args === 'string' ? args : JSON.stringify(args) };
+}
+function renderRunsEmpty() {
+  const runs = $('#runs');
+  const visible = [...runs.querySelectorAll('.run')].some((node) => !node.hidden);
+  const empty = runs.querySelector('.empty');
+  $('#clear-runs').hidden = !visible;
+  if (visible) { if (empty) empty.remove(); return; }
+  if (!empty) runs.append(h('div', { class: 'empty' },
+    h('p', {}, 'Ask a question about this patient\'s chart, or pick an example above.'),
+    h('p', { class: 'small' }, 'Answers are read from the chart and link to the records they come from. Each question starts fresh, without memory of earlier ones.')));
+}
+// Answers belong to the patient they were asked about; switching patients shows only theirs.
+function showRunsFor(id) {
+  for (const node of $('#runs').querySelectorAll('.run')) node.hidden = node.dataset.patient !== id;
+  renderRunsEmpty();
+}
+function newRun(question) {
+  const p = state.patient;
+  const run = { calls: new Map(), numbered: new Map(), timer: null, count: 0, patient: p };
+  run.status = h('div', { class: 'run-status', role: 'status' });
+  run.answer = h('div', { class: 'answer pending' });
+  run.stepCount = h('span', { class: 'muted' });
+  run.steps = h('ol', { class: 'step-list' });
+  run.stepsBox = h('details', { class: 'steps' }, h('summary', {}, h('span', { class: 'when-closed' }, 'Show steps'), h('span', { class: 'when-open' }, 'Hide steps'), ' ', run.stepCount), run.steps);
+  run.prompt = h('pre', {});
+  run.tech = h('div', { class: 'adv run-tech' }, h('details', { class: 'prompt' }, h('summary', {}, 'User message sent to the model (the system prompt and tools are under Model, limits and benchmark questions)'), run.prompt));
+  run.node = h('article', { class: 'run', 'data-patient': p.id, 'aria-label': 'Question: ' + clip(question, 80) },
+    h('div', { class: 'run-head' }, h('div', { class: 'run-question' }, question),
+      h('div', { class: 'run-meta' }, new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), h('span', { class: 'adv' }, ' · ' + ($('#model').value || 'default model')))),
+    run.status, run.answer, run.stepsBox, run.tech);
+  $('#runs').prepend(run.node);
+  renderRunsEmpty();
+  return run;
+}
+function setStatus(run, text, spinning) {
+  clearInterval(run.timer);
+  run.status.replaceChildren();
+  if (!text) return;
+  const started = run.started || (run.started = performance.now());
+  const clock = h('span', { class: 'small nowrap' });
+  const tick = () => { clock.textContent = fmtSec((performance.now() - started) / 1000); };
+  tick();
+  fill(run.status, spinning ? h('span', { class: 'spinner' }) : null, h('span', { class: 'what' }, text), clock);
+  if (spinning) run.timer = setInterval(tick, 200);
+}
+function renderAssistant(run, step) {
+  if (step.reasoning) {
+    const words = step.reasoning.trim().split(/\s+/).length;
+    run.steps.append(h('li', { class: 'think' }, h('details', {}, h('summary', {}, `Model reasoning before step ${run.count + 1} (${plural(words, 'word')})`), h('pre', {}, step.reasoning))));
+  }
+  if (step.tool_calls.length && step.content) run.steps.append(h('li', { class: 'note-step' }, step.content));
+  for (const call of step.tool_calls) {
+    let args = call.arguments;
+    if (typeof args === 'string') { try { args = JSON.parse(args); } catch (e) { /* shown raw */ } }
+    const { method, path } = toolRequest(args);
+    const entry = {
+      method, path, args,
+      number: h('span', { class: 'step-n' }, '…'),
+      text: h('span', {}, 'Running…'),
+      outcome: h('span', { class: 'step-outcome' }),
+      status: h('span', { class: 'pill s-run' }, '…'),
+      ms: h('span', { class: 'muted small' }),
+    };
+    entry.tech = h('div', { class: 'adv step-tech' },
+      h('div', { class: 'row' }, h('span', { class: 'mono small muted' }, call.name || '?'), h('span', { class: 'pill m-' + method }, method),
+        h('code', { class: 'tool-path', title: path }, path || '(root)'), entry.status, entry.ms),
+      h('details', { class: 'raw' }, h('summary', {}, 'Arguments'), h('pre', { class: 'code json', html: typeof args === 'string' ? escapeHTML(args) : jsonHTML(args) })));
+    entry.node = h('li', { class: 'step' }, entry.number, h('div', { class: 'step-main' }, h('div', {}, entry.text, ' ', entry.outcome), entry.tech));
+    run.calls.set(call.id, entry);
+    run.steps.append(entry.node);
+  }
+  if (usageText(step.usage)) run.steps.append(h('li', { class: 'note-step adv' }, `Model call ${step.turn}: ${fmtSec(step.seconds)}, ${usageText(step.usage)}${step.finish_reason ? ', finish ' + step.finish_reason : ''}`));
+}
+function renderTool(run, step) {
+  const call = run.calls.get(step.id);
+  if (!call) return;
+  run.count += 1;
+  run.numbered.set(step.call, call.node);
+  call.number.textContent = step.call;
+  call.text.textContent = step.plain || `${call.method} ${call.path}`;
+  call.outcome.textContent = step.outcome ? '— ' + step.outcome : '';
+  call.node.classList.toggle('failed', step.error);
+  call.status.textContent = step.status ?? 'error';
+  call.status.className = 'pill ' + (step.error ? 's-err' : 's-ok');
+  call.ms.textContent = `${step.ms} ms`;
+  const note = step.truncated ? ` (showing ${fmtNum(step.content.length)} of ${fmtNum(step.chars)} characters; the model saw all of them)` : '';
+  const actions = h('div', { class: 'row' });
+  if (call.args && typeof call.args === 'object' && call.method !== '?') {
+    const replay = { method: call.method, path: call.path, body: call.args.body && Object.keys(call.args.body).length ? call.args.body : null, if_match: call.args.if_match || '', if_none_exist: call.args.if_none_exist || '' };
+    actions.append(h('button', { type: 'button', class: 'small', onclick: () => {
+      showView('console');
+      if (replay.method === 'GET') runConsole(replay);
+      else { setMethod(replay.method); $('#path').value = replay.path; $('#body').value = replay.body ? JSON.stringify(replay.body, null, 2) : ''; $('#if-match').value = replay.if_match; $('#if-none-exist').value = replay.if_none_exist; $('#path').focus(); }
+    } }, call.method === 'GET' ? 'Open in console' : 'Copy to console (not sent)'));
+  }
+  if (!step.counted && !step.error) actions.append(h('span', { class: 'muted small' }, 'did not reach the chart'));
+  call.tech.append(h('details', { class: 'raw' }, h('summary', {}, 'Response' + note), h('pre', { class: 'code json', html: highlight(prettyText(step.content)) })), actions);
+  run.stepCount.textContent = `· ${plural(run.count, 'request')}`;
+  setStatus(run, `Step ${step.call}: ${step.plain}${step.outcome ? ' — ' + step.outcome : ''}`, true);
+}
+function renderFinal(run, trace) {
+  renderAnswer(run, trace);
+  run.stepCount.textContent = `· ${plural(trace.tool_calls, 'request')} · ${fmtSec(trace.seconds)}`;
+  if (!trace.steps.length) run.stepsBox.hidden = true;
+  const final = trace.final;
+  for (const warning of final ? final.warnings : []) run.tech.append(h('div', { class: 'warning' }, warning));
+  if (final && final.parsed) run.tech.append(h('details', { class: 'raw' }, h('summary', {}, 'Raw reply'), h('pre', {}, final.text)));
+  renderSources(run, trace);
+  const usage = usageText(trace.usage);
+  const download = h('button', { type: 'button', class: 'ghost small', onclick: () => {
+    const blob = new Blob([JSON.stringify(trace, null, 2)], { type: 'application/json' });
+    const link = h('a', { href: URL.createObjectURL(blob), download: `fhir-demo-trace-${trace.id}.json` });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  } }, 'Download trace');
+  run.tech.append(h('div', { class: 'run-foot' },
+    h('span', {}, trace.stop_reason.replace('_', ' ')), h('span', {}, plural(trace.turns, 'model call')),
+    h('span', {}, `${plural(trace.tool_calls, 'tool call')} (${trace.chart_requests} chart requests)`),
+    h('span', {}, fmtSec(trace.seconds)), usage ? h('span', {}, usage) : null, h('span', { class: 'spacer' }), download));
+  if (trace.sandbox_changes !== undefined) updateSandbox(trace.sandbox_changes);
+}
+// Advanced: what the run read and cited and, for a suite question, the compiled task's gold evidence.
+function renderSources(run, trace) {
+  const rows = trace.sources || [], task = trace.task;
+  if (!rows.length && !task) return;
+  const graded = !!(task && task.gold);
+  const retrieved = rows.filter((r) => r.calls.length), cited = rows.filter((r) => r.cited), gold = rows.filter((r) => r.gold);
+  const calls = new Set(retrieved.flatMap((r) => r.calls)).size;
+  const unseen = cited.filter((r) => !r.calls.length).length;
+  const hits = gold.filter((r) => r.cited).length, extra = cited.filter((r) => r.gold === false).length;
+  const summary = [`${plural(retrieved.length, 'resource')} retrieved by ${plural(calls, 'tool call')}`, `${fmtNum(cited.length)} cited`];
+  if (unseen) summary.push(`${unseen} cited without being retrieved`);
+  if (graded) summary.push(`gold evidence ${gold.length}: ${hits} cited, ${gold.length - hits} missed${extra ? `, ${extra} cited outside it` : ''}`);
+  const marks = (r) => [
+    r.cited ? h('span', { class: 'mark cited' }, 'cited') : null,
+    r.gold ? h('span', { class: 'mark gold' }, 'gold') : null,
+    r.gold && !r.cited && trace.final ? h('span', { class: 'mark missed' }, 'not cited') : null,
+    r.cited && r.gold === false ? h('span', { class: 'mark extra' }, 'not in gold') : null,
+    r.cited && !r.calls.length ? h('span', { class: 'mark unseen' }, 'never retrieved') : null,
+    r.exists ? null : h('span', { class: 'mark extra' }, 'not in the shard'),
+  ];
+  const row = (r) => h('tr', { class: r.cited ? 'cited' : r.gold && trace.final ? 'missed' : '' },
+    h('td', {}, r.exists ? h('a', { href: '#', class: 'ref mono', 'data-ref': r.ref, title: 'Open the record' }, r.ref) : h('span', { class: 'mono muted' }, r.ref),
+      r.label ? h('div', { class: 'small' }, r.label) : null),
+    h('td', {}, r.calls.length ? r.calls.map((n) => h('button', { type: 'button', class: 'callno', title: `Show tool call ${n}`, onclick: () => revealCall(run, n) }, '#' + n)) : h('span', { class: 'muted' }, '—')),
+    h('td', {}, marks(r)));
+  const table = (list) => h('div', { class: 'scroll-x' }, h('table', { class: 'src-table' },
+    h('tr', {}, h('th', {}, 'Resource'), h('th', {}, 'Returned by'), h('th', {}, 'Marks')), list.map(row)));
+  const rank = (r) => (r.cited && r.gold ? 0 : r.gold ? 1 : 2);
+  const key = rows.filter((r) => r.cited || r.gold).sort((a, b) => rank(a) - rank(b));
+  const rest = rows.filter((r) => !r.cited && !r.gold);
+  let taskLine = null;
+  if (task && graded) {
+    taskLine = h('div', { class: 'small' }, 'Compiled task ', h('code', {}, task.family), ` (${task.suite}), id `, h('code', {}, task.id),
+      h('details', { class: 'raw' }, h('summary', {}, 'Gold answer'), h('pre', { class: 'json', html: jsonHTML(task.gold_answer) })));
+  } else if (task) {
+    taskLine = h('div', { class: 'small muted' }, `${task.family} is a suite question, but this patient has no compiled task for it: ${task.skipped}.`);
+  }
+  run.tech.append(h('section', { class: 'sources' },
+    h('div', { class: 'sources-head' }, 'Sources (benchmark view)'),
+    h('div', { class: 'small muted' }, summary.join(' · ')),
+    taskLine,
+    key.length ? table(key) : emptyLine(trace.final ? 'The reply cites no resources.' : 'No final answer, so nothing was cited.'),
+    rest.length ? h('details', { class: 'raw' }, h('summary', {}, `${plural(rest.length, 'other resource')} retrieved${graded ? ', neither cited nor gold' : ', not cited'}`), table(rest)) : null));
+}
+function revealCall(run, number) {
+  const node = run.numbered.get(number);
+  if (!node) return;
+  run.stepsBox.open = true;
+  for (const details of node.querySelectorAll('details.raw')) details.open = true;
+  node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  node.classList.add('flash');
+  setTimeout(() => node.classList.remove('flash'), 1600);
+}
+function hintFor(message) {
+  if (/Cannot reach/.test(message)) return '\nIs the model server running, and is the ssh tunnel (if any) open?';
+  if (/tool.choice|enable-auto-tool-choice/i.test(message)) return '\nStart vLLM with --enable-auto-tool-choice and the model\'s --tool-call-parser.';
+  if (/maximum context length|context length|too long/i.test(message)) return '\nThe conversation outgrew the server\'s context window; raise it or lower --max-tokens.';
+  return '';
+}
+function failRun(run, message, stopped) {
+  setStatus(run, null);
+  run.stepsBox.hidden = !run.steps.children.length;
+  const card = h('section', { class: 'answer ' + (stopped ? 'warn' : 'err'), 'aria-label': 'Answer' },
+    h('div', { class: 'answer-head' }, h('span', { class: 'answer-title' }, 'Answer'), h('span', { class: 'verdict ' + (stopped ? 'warn' : 'err') }, stopped ? 'Stopped' : 'No answer')),
+    h('div', { class: stopped ? 'verdict-note' : 'error' }, stopped ? 'Stopped. The server ends the run once the current model call returns.' : message + hintFor(message)));
+  run.answer.replaceWith(card);
+  run.answer = card;
+  announce(stopped ? 'Stopped.' : 'No answer: ' + message);
+}
+async function ask(event) {
+  event.preventDefault();
+  if (!state.patient || state.controller) return;
+  const question = $('#question').value.trim();
+  if (!question) { $('#question').focus(); return; }
+  const run = newRun(question);
+  const controller = new AbortController();
+  Object.assign(state, { controller, run });
+  $('#question').value = ''; // the question stays on its card
+  $('#ask').disabled = true;
+  $('#stop').hidden = false;
+  setStatus(run, 'Starting…', true);
+  const payload = {
+    session: state.session, patient: run.patient.id, question, stream: true,
+    family: $('#contract').checked ? state.family : null, model: $('#model').value.trim() || null,
+    max_turns: Number($('#max-turns').value) || null, max_tool_calls: Number($('#max-calls').value) || null,
+  };
+  try {
+    const response = await fetch('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: controller.signal });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({ error: response.statusText }));
+      throw new Error(data.error || response.statusText);
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '', finished = false;
+    const handle = (message) => {
+      if (message.event === 'start') run.prompt.textContent = message.trace.prompt;
+      else if (message.event === 'model_call') setStatus(run, message.turn === 1 ? 'Reading the question' : `Reading the chart · ${plural(run.count, 'step')} so far`, true);
+      else if (message.event === 'step' && message.step.type === 'assistant') renderAssistant(run, message.step);
+      else if (message.event === 'step' && message.step.type === 'tool') renderTool(run, message.step);
+      else if (message.event === 'done') { finished = true; setStatus(run, null); renderFinal(run, message.trace); }
+      else if (message.event === 'error') { finished = true; failRun(run, message.error); }
+    };
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let index;
+      while ((index = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, index).trim();
+        buffer = buffer.slice(index + 1);
+        if (line) handle(JSON.parse(line));
+      }
+    }
+    if (buffer.trim()) handle(JSON.parse(buffer));
+    if (!finished) failRun(run, 'The server closed the stream before the run finished.');
+  } catch (error) {
+    failRun(run, error.message, error.name === 'AbortError');
+  } finally {
+    Object.assign(state, { controller: null, run: null });
+    $('#ask').disabled = !state.config.base_url;
+    $('#stop').hidden = true;
+    setStatus(run, null);
+  }
+}
+$('#ask-form').addEventListener('submit', ask);
+$('#stop').addEventListener('click', () => state.controller && state.controller.abort());
+// Enter asks; Shift+Enter starts a new line.
+$('#question').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    if (!$('#ask').disabled) $('#ask-form').requestSubmit();
+  }
+});
+$('#clear-runs').addEventListener('click', () => {
+  for (const node of $('#runs').querySelectorAll('.run')) if (!node.hidden && !(state.run && state.run.node === node)) node.remove();
+  renderRunsEmpty();
+});
+
+// ---------- start ----------
+(async function init() {
+  setAdvanced(storage.get('advanced', false));
+  setPatientList(storage.get('patients-open', true));
+  state.voice = VOICES.includes(storage.get('voice', 'physician')) ? storage.get('voice', 'physician') : 'physician';
+  renderRunsEmpty();
+  try {
+    const [config, { patients }] = await Promise.all([api('/api/config'), api('/api/patients')]);
+    state.config = config;
+    state.patients = patients;
+    state.types = new Set(Object.keys(config.search_params));
+    renderConfig();
+    renderPatients();
+    const wanted = location.hash.slice(1);
+    const first = patients.find((p) => p.id === wanted) || patients[0];
+    if (first) selectPatient(first.id);
+    else renderBanner();
+  } catch (error) {
+    fill($('#banner'), failure('Could not load the demo: ' + error.message, () => location.reload()));
+  }
+})();
+</script>
+</body>
+</html>

@@ -23,7 +23,7 @@ MAX_EPISODES = 100_000
 MAX_RUNS = 500
 MAX_LOG_TAIL_BYTES = 24 * 1024
 
-# This stdlib-only bootstrap must import on HiPerGator's system Python 3.9
+# This stdlib-only bootstrap must import on older system Python 3.9+
 # before ensure_viewer_runtime can re-exec in the prepared Python 3.13 runtime.
 UTC = timezone.utc  # noqa: UP017
 
@@ -31,7 +31,7 @@ UTC = timezone.utc  # noqa: UP017
 def viewer_interpreters(repo: Path, directory: Path) -> list[Path]:
     """Find existing client environments; never create or install one here."""
     candidates = [repo / ".venv" / "bin" / "python"]
-    roots = [repo / "outputs" / "hipergator", directory, *list(directory.parents)[:3]]
+    roots = [repo / "outputs" / "campaigns", directory, *list(directory.parents)[:3]]
     for root in dict.fromkeys(roots):
         if (root / "plan.json").is_file():
             candidates.append(root / "client-venv" / "bin" / "python")
@@ -70,7 +70,7 @@ def ensure_viewer_runtime(directory: Path) -> None:
             print(f"Using viewer environment: {python.parent.parent}", file=sys.stderr)
             os.execv(str(python), [str(python), "-I", str(script), *sys.argv[1:]])
     raise SystemExit(
-        "No installed viewer environment found. On HiPerGator, wait for a CPU "
+        "No installed viewer environment found. On an HPC cluster, wait for a CPU "
         "preparation job to finish. For local use, run uv sync --locked first. "
         "The viewer does not install dependencies or download models."
     )
@@ -135,6 +135,15 @@ def load_campaign(campaign: Path, trace: Path | None = None) -> Run:
     profile = plan.get("profile", {})
     requested = plan.get("num_examples")
     repeats = plan.get("rollouts_per_example", 1)
+    # Multi-cohort campaigns keep each cohort's traces in evals/COHORT.
+    for cohort in plan.get("cohorts") or []:
+        if (
+            trace is not None
+            and isinstance(cohort, dict)
+            and cohort.get("name") == trace.parent.name
+        ):
+            requested = cohort.get("num_examples")
+            repeats = cohort.get("rollouts_per_example", 1)
     if isinstance(requested, int) and isinstance(repeats, int) and repeats > 0:
         requested *= repeats
     run.requested = requested if isinstance(requested, int) and requested > 0 else None
@@ -181,7 +190,7 @@ def load_campaign(campaign: Path, trace: Path | None = None) -> Run:
         "vllm-cli-preflight.log",
         "gpu-*.log",
         "inference.log",
-        "evaluation.log",
+        "evaluation*.log",
         "finish-*.log",
     ):
         paths = sorted(logs.glob(pattern))
@@ -455,6 +464,7 @@ def model_label(model: str) -> str:
         "LiquidAI/LFM2.5-24B-A2B": "Liquid LFM2.5",
         "google/gemma-4-12B-it": "Gemma 4 12B",
         "google/gemma-4-26B-A4B-it": "Gemma 4 26B-A4B",
+        "google/gemma-4-31B-it": "Gemma 4 31B",
         "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16": "Nemotron 3.5 Lightning",
     }.get(model, model.rsplit("/", 1)[-1])
 

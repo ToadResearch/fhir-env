@@ -1,0 +1,36 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/fhir-core",
+    "crates/fhir-server",
+    "crates/fhir-exposure",
+    "crates/fhir-grader",
+    "crates/fhir-sandbox",
+    "crates/fhir-cli",
+    "crates/fhir-env-runtime",
+    "crates/fhir-mess-gen",
+]
+exclude = [
+    "crates/fhir-py",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+ahash = "0.8"
+base64 = "0.22"
+clap = { version = "4.5", features = ["derive"] }
+flate2 = "1.0"
+memchr = "2.7"
+rayon = "1.10"
+regex = "1.11"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

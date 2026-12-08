@@ -38,12 +38,14 @@ def test_native_mocked_episode_retrieval_writes_stopping_and_isolation(
             if count < len(steps):
                 step = steps[count]
                 arguments = {"method": step["method"], "path": step["path"]}
-                for source, target in [
-                    ("body", "body_json"),
-                    ("headers", "headers_json"),
+                if "body" in step:
+                    arguments["body"] = step["body"]
+                for header, target in [
+                    ("If-Match", "if_match"),
+                    ("If-None-Exist", "if_none_exist"),
                 ]:
-                    if source in step:
-                        arguments[target] = json.dumps(step[source])
+                    if header in step.get("headers", {}):
+                        arguments[target] = step["headers"][header]
                 message = {
                     "role": "assistant",
                     "content": None,

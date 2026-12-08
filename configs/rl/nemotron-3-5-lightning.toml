@@ -1,0 +1,42 @@
+# DRAFT / UNTESTED overlay: second pilot model. Use with fhir-pilot-base.toml.
+#   rl @ configs/rl/fhir-pilot-base.toml @ configs/rl/nemotron-3-5-lightning.toml [@ configs/rl/smoke.toml] ...
+#
+# Checkpoint: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 @ a9904d24bcc1d289a1950fa9d2b978c47cf903b9
+# (~66 GB, nemotron_h, 52 layers: 23 Mamba-2, 23 MoE with 128 routed experts and top-6, 6 attention).
+# prime-rl's native nemotron_h has been validated on Nemotron 3 Nano and Super. Lightning has the
+# same dimensions as Nano plus one MTP layer, which the converter drops ("mtp." prefix). Lightning
+# itself has not been run upstream.
+# Download the checkpoint in the CPU prepare job and pass the local snapshot path as --model.name.
+# If the single trainer GPU runs out of memory, adjust the deployment split via CLI flags:
+#   --deployment.num-infer-gpus <N> --deployment.num-train-gpus <M>
+
+[model]
+name = "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16"
+
+[monitors.wandb]
+name = "nemotron-3-5-lightning-fhir-pilot"
+
+[trainer.model]
+# Lightning's trainer gained about 10 GB of pinned (shared) host memory per step
+# with prime-rl's default activation and optimizer offloading, until the job ran
+# out of host memory after about 10 steps; GPT-OSS runs with the same defaults
+# stay flat. LoRA optimizer state is small and activations fit on high-VRAM GPUs.
+ac_offloading = "None"
+offload = "none"
+
+[orchestrator.renderer]
+name = "nemotron-3.5"
+enable_thinking = true
+truncate_history_thinking = false   # keep reasoning in history so turns merge into one sample
+
+[inference.vllm]
+max_model_len = 32768
+gpu_memory_utilization = 0.85
+# Explicit, because auto-detection fails for local paths. These match the evaluation preset.
+tool_call_parser = "qwen3_coder"
+reasoning_parser = "nemotron_v3"
+# vLLM turns prefix caching off by default for hybrid Mamba models. Multi-turn episodes share long prefixes.
+enable_prefix_caching = true
+# Training rollouts keep the checkpoint's fp32 SSM cache. The evaluation preset uses NVIDIA's fp16 cache
+# with stochastic rounding for serving speed, which would widen the trainer/inference mismatch.
+mamba_ssm_cache_dtype = "float32"

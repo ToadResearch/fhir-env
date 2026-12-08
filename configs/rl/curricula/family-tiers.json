@@ -1,0 +1,36 @@
+{
+  "description": "Frontier first, then the hard tier and clinical-hard; easy and clinical keep small shares. Source names are fhir-curriculum-base.toml's train sources; ratios are relative sampling weights.",
+  "recipe": "configs/rl/fhir-curriculum-base.toml",
+  "stages": [
+    {
+      "start_step": 0,
+      "ratios": {
+        "workflow-frontier": 1.0,
+        "workflow-hard": 0.15,
+        "workflow-easy": 0.1,
+        "clinical": 0.1,
+        "clinical-hard": 0.2
+      }
+    },
+    {
+      "start_step": 50,
+      "ratios": {
+        "workflow-frontier": 0.7,
+        "workflow-hard": 0.6,
+        "workflow-easy": 0.05,
+        "clinical": 0.1,
+        "clinical-hard": 0.4
+      }
+    },
+    {
+      "start_step": 120,
+      "ratios": {
+        "workflow-frontier": 0.4,
+        "workflow-hard": 1.0,
+        "workflow-easy": 0.05,
+        "clinical": 0.1,
+        "clinical-hard": 0.5
+      }
+    }
+  ]
+}

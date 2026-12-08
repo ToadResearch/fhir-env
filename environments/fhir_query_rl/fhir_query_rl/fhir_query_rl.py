@@ -4,7 +4,7 @@ import copy
 import json
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import verifiers.v1 as vf
 from fhir_locked_harness import FhirLockedHarnessConfig
@@ -48,6 +48,53 @@ Codes local to this synthetic chart are not clinical terminology recommendations
 """
 
 
+# v0.5: models cited resource objects or added unrequested answer keys when the
+# contract only named the shape in prose.
+ANSWER_FORMAT = """Final answer format: a single JSON object, for example
+{"answer": {"status": "final", "value": 7.2}, "evidence": ["Patient/p1", "Observation/o2"]}
+"answer" contains exactly the requested fields with the requested types. "evidence"
+is a list of "Type/id" strings, never resource objects: the resolved Patient and every
+existing record read to support the answer or change. Records you create may be
+cited but are not required."""
+
+
+# v0.5 contract patches for wording the October 2026 baselines showed to be
+# ambiguous or incomplete. Gold answers are unchanged; each anchor must match.
+CONTRACT_PATCHES = {
+    # The answer field was never named; 57 replies returned a bare array.
+    "documented_home_medications": (
+        "Return names as a sorted string array.",
+        "Answer field: names, a sorted array of name strings.",
+    ),
+    # Replies copied the Task description sentence into followup.
+    "home_equipment_handoff": (
+        "Return delivered, use_confirmed=false and followup (teaching or delivery).",
+        (
+            'Return delivered, use_confirmed=false and followup, exactly "teaching" '
+            'or "delivery".'
+        ),
+    ),
+    # Gold requires reading the caller's request before the write, but the
+    # prompt never said the request is a Communication on this order.
+    "episode_lab_followup": (
+        "Also create the requested clinic follow-up Task",
+        (
+            "The caller's follow-up request is a Communication based on this order; "
+            "read it, then create the requested clinic follow-up Task"
+        ),
+    ),
+}
+
+
+def patched_prompt(task):
+    patch = CONTRACT_PATCHES.get(task["family"])
+    if patch is None:
+        return task["prompt"]
+    if patch[0] not in task["prompt"]:
+        raise ValueError("Contract patch anchor missing from task " + task["id"])
+    return task["prompt"].replace(patch[0], patch[1])
+
+
 @lru_cache(maxsize=64)
 def read_shard(path):
     return load_jsonl(path)
@@ -71,6 +118,34 @@ async def fhir_request(
     return json.dumps(_store.request(method, path, body, headers), ensure_ascii=False)
 
 
+async def fhir_request_object(
+    method: str,
+    path: str,
+    body: dict | None = None,
+    if_match: str = "",
+    if_none_exist: str = "",
+    _store=None,
+) -> str:
+    """Execute a bounded relative FHIR R4 request whose body is a JSON object.
+
+    The v0.4.0 interface instead takes JSON-encoded strings (body_json and
+    headers_json); models frequently sent objects there, which the tool layer
+    rejected before any FHIR request was made.
+    """
+    headers = {
+        name: value
+        for name, value in (("If-Match", if_match), ("If-None-Exist", if_none_exist))
+        if value
+    }
+    return json.dumps(
+        _store.request(method, path, body or None, headers), ensure_ascii=False
+    )
+
+
+def request_function(interface):
+    return fhir_request_object if interface == "v0.5" else fhir_request
+
+
 async def sql_query(sql: str, _store=None) -> str:
     """SELECT from documented experimental SQLite projections. Return resource_ref
     for each cited resource, with the evidence fields needed by the task. Explicit
@@ -80,6 +155,27 @@ async def sql_query(sql: str, _store=None) -> str:
         sql: One bounded SQLite SELECT statement over the documented tables.
     """
     return json.dumps(query(_store, sql), ensure_ascii=False)
+
+
+def episode_store(case, data_dir, max_calls, texts=(), interface="v0.4"):
+    """The isolated chart an episode starts from; replay rebuilds the same one."""
+    resources = [
+        copy.deepcopy(r)
+        for r in read_shard(str(Path(data_dir) / case["shard"]))
+        if ref(r) not in set(case["omit"])
+    ]
+    store = FhirStore(
+        resources,
+        writable_patient="Patient/" + case["patient_id"],
+        writable_types=case["writable_types"],
+        delete_refs=case["delete_refs"],
+        writable_refs=case.get("writable_refs", ()),
+        max_calls=max_calls,
+        interface=interface,
+    )
+    for text in texts:
+        store.observe_response_terms(text)
+    return resources, store
 
 
 def context_resources(resources, patient_id):
@@ -107,10 +203,20 @@ def _load_data(
     answer_mode: str = "strict",
     retrieval_weight: float = 0.0,
     discovery_variants: bool = False,
+    reward_mode: str = "strict",
+    per_family: int | None = None,
+    interface: str = "v0.5",
 ):
     """Load the pilot or compiled full dataset. Use dev for tuning and freeze
     before public/heldout evaluation. Hybrid adds experimental SQL read access.
+    per_family keeps the first N tasks of each family (by ID) before max_examples.
     """
+    if reward_mode not in {"strict", "graded"}:
+        raise ValueError("reward_mode must be strict or graded")
+    if reward_mode == "graded" and (tool_profile == "none" or retrieval_weight):
+        raise ValueError(
+            "Graded reward needs tool access and replaces retrieval shaping"
+        )
     if crud is not None and (not crud or set(crud) - set("CRUD")):
         raise ValueError("crud must contain only C, R, U, D")
     if query_mode not in {"rest", "hybrid"}:
@@ -136,6 +242,8 @@ def _load_data(
         families = families or sorted(allowed)
     if max_examples is not None and max_examples < 1:
         raise ValueError("max_examples must be positive")
+    if per_family is not None and per_family < 1:
+        raise ValueError("per_family must be positive")
     if not 0 <= efficiency_weight <= 0.15:
         raise ValueError("efficiency_weight must be in [0,0.15]")
     packaged = Path(__file__).parent / "training_data"
@@ -180,6 +288,15 @@ def _load_data(
                 )
             )
         ]
+        if per_family is not None:
+            # Stratified cohort: every selected family contributes equally.
+            counts = {}
+            stratified = []
+            for t in sorted(tasks, key=lambda t: t["id"]):
+                if counts.get(t["family"], 0) < per_family:
+                    counts[t["family"]] = counts.get(t["family"], 0) + 1
+                    stratified.append(t)
+            tasks = stratified
         if max_examples is not None:
             # Deterministic hash order avoids selecting only the first patient/family.
             tasks = sorted(tasks, key=lambda t: t["id"])[:max_examples]
@@ -188,8 +305,9 @@ def _load_data(
         index.update({t["id"]: t for t in tasks})
 
         def question(task):
+            prompt = patched_prompt(task) if interface == "v0.5" else task["prompt"]
             if tool_profile != "none":
-                return task["prompt"]
+                return prompt
             omitted = set(task["omit"])
             resources = [
                 r
@@ -197,7 +315,7 @@ def _load_data(
                 if ref(r) not in omitted
             ]
             return (
-                task["prompt"]
+                prompt
                 + "\nVisible synthetic patient chart (pre-supplied no-tools control):\n"
                 + json.dumps(
                     context_resources(resources, task["patient_id"]), ensure_ascii=False
@@ -243,6 +361,11 @@ class FhirTaskConfig(vf.TaskConfig):
     efficiency_weight: float = Field(0.0, ge=0, le=0.15)
     retrieval_weight: float = Field(0.0, ge=0, le=0.2)
     answer_mode: Literal["strict", "json_or_fence"] = "strict"
+    # "graded" adds capped, verifiable partial credit for RL; strict success is unchanged.
+    reward_mode: Literal["strict", "graded"] = "strict"
+    # "v0.4" reproduces the v0.4.0 contract: JSON-string tool arguments and the
+    # original prompt, without the explicit final-answer example.
+    interface: Literal["v0.5", "v0.4"] = "v0.5"
     max_calls: int = Field(40, ge=1)
 
 
@@ -250,6 +373,7 @@ class FhirToolConfig(vf.ToolsetConfig):
     colocated: bool = True
     query_mode: str = "rest"
     tool_profile: str = "raw"
+    interface: str = "v0.5"
 
 
 class FhirToolset(vf.Toolset[FhirToolConfig, FhirState]):
@@ -258,7 +382,13 @@ class FhirToolset(vf.Toolset[FhirToolConfig, FhirState]):
     def register(self, mcp):
         from verifiers.v1.utils.decorators import discover_decorated
 
-        allowed = {"fhir_request"}
+        # Both request signatures are exposed to the model as fhir_request.
+        request = (
+            "fhir_request"
+            if self.config.interface == "v0.5"
+            else "fhir_request_json_string"
+        )
+        allowed = {request}
         if self.config.query_mode == "hybrid":
             allowed.add("sql_query")
         if self.config.tool_profile == "assisted":
@@ -267,9 +397,8 @@ class FhirToolset(vf.Toolset[FhirToolConfig, FhirState]):
             allowed.clear()
         for fn in discover_decorated(self, "tool"):
             if fn.__name__ in allowed:
-                mcp.add_tool(
-                    self._with_state(fn), name=fn.__name__, description=fn.__doc__
-                )
+                name = "fhir_request" if fn.__name__ == request else fn.__name__
+                mcp.add_tool(self._with_state(fn), name=name, description=fn.__doc__)
 
     async def execute(self, name, arguments):
         store = FhirStore.from_snapshot(self.state.snapshot)
@@ -277,7 +406,7 @@ class FhirToolset(vf.Toolset[FhirToolConfig, FhirState]):
         store.agent_tools.append(name)
         store.round = self.state.round
         functions = {
-            "fhir_request": fhir_request,
+            "fhir_request": request_function(self.config.interface),
             "sql_query": sql_query,
             **{h.__name__: h for h in HELPERS},
         }
@@ -288,6 +417,49 @@ class FhirToolset(vf.Toolset[FhirToolConfig, FhirState]):
 
     @vf.tool
     async def fhir_request(
+        self,
+        method: Annotated[str, Field(description="GET, POST, PUT or DELETE")],
+        path: Annotated[
+            str,
+            Field(
+                description="Relative Type/id, Type?search or metadata; "
+                "empty for a transaction Bundle"
+            ),
+        ],
+        body: Annotated[
+            dict,
+            Field(
+                description="FHIR resource or transaction Bundle as a JSON object, "
+                "for POST/PUT; omit for GET/DELETE"
+            ),
+        ] = {},  # noqa: B006 -- a schema default, never mutated
+        if_match: Annotated[
+            str,
+            Field(
+                description='Current ETag for PUT/DELETE, e.g. W/"2" for versionId 2'
+            ),
+        ] = "",
+        if_none_exist: Annotated[
+            str,
+            Field(
+                description="Conditional-create search, e.g. identifier=system|value"
+            ),
+        ] = "",
+    ) -> str:
+        """Execute bounded FHIR GET/POST/PUT/DELETE; use current If-Match for writes."""
+        return await self.execute(
+            "fhir_request",
+            {
+                "method": method,
+                "path": path,
+                "body": body,
+                "if_match": if_match,
+                "if_none_exist": if_none_exist,
+            },
+        )
+
+    @vf.tool
+    async def fhir_request_json_string(
         self, method: str, path: str, body_json: str = "", headers_json: str = ""
     ) -> str:
         """Execute bounded FHIR GET/POST/PUT/DELETE; use current If-Match for writes."""
@@ -370,28 +542,22 @@ class FhirTask(vf.Task[FhirTaskData, FhirState, FhirTaskConfig]):
         return [
             FhirToolset(
                 FhirToolConfig(
-                    query_mode=config.query_mode, tool_profile=config.tool_profile
+                    query_mode=config.query_mode,
+                    tool_profile=config.tool_profile,
+                    interface=config.interface,
                 )
             )
         ]
 
     async def setup(self, trace, runtime):
         task = self.data.case
-        resources = [
-            copy.deepcopy(r)
-            for r in read_shard(str(Path(self.data.data_dir) / task["shard"]))
-            if ref(r) not in set(task["omit"])
-        ]
-        store = FhirStore(
-            resources,
-            writable_patient="Patient/" + task["patient_id"],
-            writable_types=task["writable_types"],
-            delete_refs=task["delete_refs"],
-            writable_refs=task.get("writable_refs", ()),
-            max_calls=self.config.max_calls,
+        resources, store = episode_store(
+            task,
+            self.data.data_dir,
+            self.config.max_calls,
+            (self.data.prompt_text, self.data.system_prompt or ""),
+            self.config.interface,
         )
-        store.observe_response_terms(self.data.prompt_text)
-        store.observe_response_terms(self.data.system_prompt or "")
         if self.config.tool_profile == "none":
             visible = context_resources(resources, task["patient_id"])
             for resource in visible:
@@ -435,6 +601,8 @@ class FhirTask(vf.Task[FhirTaskData, FhirState, FhirTaskConfig]):
             self.config.efficiency_weight,
             self.config.answer_mode,
             self.config.retrieval_weight,
+            self.config.reward_mode,
+            self.config.interface,
         )
         # v1 prompt_tokens excludes cache reads; input_tokens adds them back.
         metrics.update(
@@ -487,6 +655,7 @@ class FhirTasksetConfig(vf.TasksetConfig):
     crud: str | None = None
     pilot: bool = False
     max_examples: int | None = None
+    per_family: int | None = None
     discovery_variants: bool = False
 
 
@@ -497,7 +666,13 @@ class FhirTaskset(vf.Taskset[FhirTask, FhirTasksetConfig]):
         root, index, rows = _load_data(
             **options,
             **config.task.model_dump(
-                exclude={"judges", "stops", "metrics", "rewards", "max_calls"}
+                exclude={
+                    "judges",
+                    "stops",
+                    "metrics",
+                    "rewards",
+                    "max_calls",
+                }
             ),
         )
         tool_profile, query_mode = config.task.tool_profile, config.task.query_mode
@@ -512,6 +687,8 @@ class FhirTaskset(vf.Taskset[FhirTask, FhirTasksetConfig]):
                 + json.dumps(SCHEMA)
                 + "\nThis is not a full SQL on FHIR ViewDefinition runner. Missing-document tasks currently require the same scoped REST search even with SQL enabled."
             )
+        if config.task.interface == "v0.5":
+            prompt += "\n" + ANSWER_FORMAT
         for row in rows:
             case = index[row["info"]["task_id"]]
             yield FhirTask(

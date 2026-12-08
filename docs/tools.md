@@ -145,11 +145,27 @@ DELETE DocumentReference/d-8 -> delete an explicitly authorized duplicate draft
 POST   ""                    -> submit an atomic transaction Bundle
 ```
 
-`body_json` carries a JSON resource or transaction Bundle; `headers_json` carries
-headers such as `If-Match`. Updates and deletes require the current version's
-ETag. Cancelling a clinical order is a status update, not a DELETE. These are
-examples of supported operations, not authorization to perform all of them in
-one task.
+`body` carries the FHIR resource or transaction Bundle as a JSON object;
+`if_match` carries the current ETag and `if_none_exist` a conditional-create
+search. Updates and deletes require the current version's ETag. Cancelling a
+clinical order is a status update, not a DELETE. These are examples of supported
+operations, not authorization to perform all of them in one task.
+
+```text
+fhir_request(
+  method="PUT",
+  path="ServiceRequest/sr-9",
+  body={"resourceType": "ServiceRequest", "id": "sr-9", "status": "revoked", ...},
+  if_match="W/\"3\""
+)
+```
+
+The v0.4.0 interface took JSON-encoded strings instead (`body_json` and
+`headers_json`); `interface="v0.4"` reproduces it for comparison.
+In the October 2026 baselines, models often sent an object where that interface
+required a string. The tool layer rejected those calls before any FHIR request,
+so strings measured argument encoding rather than FHIR use; the object interface
+is the default.
 
 ## 4. `chart_timeline`: find where to look next
 
@@ -262,7 +278,7 @@ prepare_update(
 }
 ```
 
-**Next step:** Submit the full returned body and headers through `fhir_request`
+**Next step:** Submit the returned body as `body`, and its `If-Match` value as `if_match`, through `fhir_request`
 using PUT. The helper reads the current resource, replaces the supplied
 top-level fields, and validates the proposed shape. It preserves other fields
 and supplies the current ETag. It does not commit, check hidden task answers,

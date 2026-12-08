@@ -1,0 +1,5 @@
+Metadata-Version: 2.1
+Name: fhir-vllm-lfm3
+Version: 0.1
+Summary: LFM3 overlay for vLLM 0.31 (vendored vllm-project/vllm#64959)
+License: Apache-2.0

@@ -191,6 +191,8 @@ class FhirError(Exception):
 
 
 class FhirStore:
+    # v0.5 validates bodies before authorization and returns actionable errors.
+    interface = "v0.4"
     _SNAPSHOT_SETS = {"deleted", "observed_terms", "seen", "writable_types", "delete_refs", "writable_refs"}
 
     def snapshot(self):
@@ -219,6 +221,7 @@ class FhirStore:
         delete_refs=(),
         max_calls=40,
         writable_refs=(),
+        interface="v0.4",
     ):
         # Inputs are immutable source snapshots. Tools always return copies;
         # writes replace objects rather than modifying any source object.
@@ -247,6 +250,7 @@ class FhirStore:
         ):
             raise ValueError("Only existing Slots may receive auxiliary write scope")
         self.max_calls = max_calls
+        self.interface = interface
         self.round = 0
         self.next_id = 1
         self.current_cost = 0
@@ -414,7 +418,16 @@ class FhirStore:
                 base not in PARAMS[kind]
                 or (":" in key and not key.endswith(":missing"))
             ):
-                raise FhirError(400, f"Unsupported parameter: {key}")
+                raise FhirError(
+                    400,
+                    f"Unsupported parameter: {key}"
+                    + (
+                        f". {kind} supports {', '.join(sorted(PARAMS[kind]))}"
+                        "; also _id, _count, _sort, _page, _include, _tag"
+                        if self.interface == "v0.5"
+                        else ""
+                    ),
+                )
         candidates = [r for r in self.resources.values() if r["resourceType"] == kind]
         for key, value in pairs:
             if key in COMMON - {"_id", "_tag"}:
@@ -481,6 +494,19 @@ class FhirStore:
         return bundle
 
     def _authorize(self, resource, delete=False):
+        if (
+            self.interface == "v0.5"
+            and not delete
+            and resource.get("resourceType") in self.writable_types
+            and patient_ref(resource) is None
+            and (not resource.get("id") or ref(resource) not in self.writable_refs)
+        ):
+            # Malformed, not unsafe: the write names no patient at all.
+            raise FhirError(
+                400,
+                "Writes in this episode must reference "
+                f"{self.writable_patient} (for example in subject, patient or for)",
+            )
         if resource.get("resourceType") == "Slot" and resource.get("id"):
             original = self.initial.get(ref(resource))
             if original and any(
@@ -520,10 +546,18 @@ class FhirStore:
                 if clean in self.deleted:
                     raise FhirError(410, "Resource deleted")
                 if clean not in self.resources:
-                    raise FhirError(404, "Resource not found")
+                    raise FhirError(404, self._not_found(clean))
                 r = self.resources[clean]
                 return 200, copy.deepcopy(r), {"ETag": f'W/"{r["meta"]["versionId"]}"'}
-            raise FhirError(400, "Unsupported GET path")
+            raise FhirError(
+                400,
+                "Unsupported GET path"
+                + (
+                    "; use relative Type/id, Type?param=value or metadata"
+                    if self.interface == "v0.5"
+                    else ""
+                ),
+            )
         if method == "POST" and not clean:
             if (
                 not isinstance(body, dict)
@@ -595,6 +629,12 @@ class FhirStore:
             r = copy.deepcopy(body)
             if r.get("id"):
                 raise FhirError(400, "Server assigns IDs on create")
+            if self.interface == "v0.5":
+                if clean == "Bundle" and r.get("type") in {"transaction", "batch"}:
+                    raise FhirError(
+                        400, "POST transaction Bundles to the server root (empty path)"
+                    )
+                validate_resource(r)
             self._authorize(r)
             conditional = headers.get("If-None-Exist")
             if conditional is not None:
@@ -633,11 +673,20 @@ class FhirStore:
         if len(parts) != 2 or pairs or method not in {"PUT", "DELETE"}:
             raise FhirError(400, "Supported methods: GET, POST, PUT, DELETE; no upsert")
         if clean not in self.resources:
-            raise FhirError(404, "Resource not found")
+            raise FhirError(404, self._not_found(clean))
         old = self.resources[clean]
         self._authorize(old, delete=method == "DELETE")
         if headers.get("If-Match") != f'W/"{old["meta"]["versionId"]}"':
-            raise FhirError(412, "A current If-Match ETag is required")
+            raise FhirError(
+                412,
+                "A current If-Match ETag is required"
+                + (
+                    f'; send W/"{{meta.versionId}}" from your latest read of {clean}, '
+                    "or entry.request.ifMatch inside a transaction Bundle"
+                    if self.interface == "v0.5"
+                    else ""
+                ),
+            )
         if method == "DELETE":
             if any(
                 clean in references(r)
@@ -658,6 +707,8 @@ class FhirStore:
             return 204, None, {}
         if not isinstance(body, dict) or ref(body) != clean:
             raise FhirError(400, "PUT identity mismatch")
+        if self.interface == "v0.5":
+            validate_resource(body)
         self._authorize(body)
         r = copy.deepcopy(body)
         r["meta"] = {
@@ -676,6 +727,14 @@ class FhirStore:
             }
         )
         return 200, copy.deepcopy(r), {"ETag": f'W/"{r["meta"]["versionId"]}"'}
+
+    def _not_found(self, path):
+        if self.interface != "v0.5":
+            return "Resource not found"
+        return (
+            f"Resource not found: {path}. Type/id takes the server id; find business "
+            "identifiers with Type?identifier=value"
+        )
 
     def observe(self, resource, fields=None):
         key = ref(resource)

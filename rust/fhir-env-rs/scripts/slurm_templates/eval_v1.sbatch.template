@@ -1,0 +1,107 @@
+#!/bin/bash
+# Generic SLURM template for FHIR v1 evaluation (`eval_v1.py` + local vLLM server).
+# Copy into `local/` and replace `<YOUR_*>` placeholders with your cluster's values.
+#
+# Example submission:
+#   sbatch --export=ALL,FHIR_ENV_ROOT=/path/to/fhir-env,MODEL_PATH=/path/to/model,TASKS_PATH=/path/to/dev.jsonl,DATA_DIR=/path/to/data,OUTPUT_DIR=/path/to/out \
+#     local/eval_v1.sbatch
+
+#SBATCH --job-name=fhir-eval-v1
+#SBATCH --account=<YOUR_ACCOUNT>
+#SBATCH --partition=<YOUR_PARTITION>
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=32G
+#SBATCH --gres=<YOUR_GPU_SPEC>
+#SBATCH --time=02:00:00
+#SBATCH --output=<YOUR_LOG_DIR>/%x-%j.out
+#SBATCH --error=<YOUR_LOG_DIR>/%x-%j.err
+
+set -euo pipefail
+
+# Required environment variables (set here or pass via `sbatch --export=ALL,...`)
+FHIR_ENV_ROOT="${FHIR_ENV_ROOT:?Set FHIR_ENV_ROOT to your fhir-env repository root}"
+MODEL_PATH="${MODEL_PATH:?Set MODEL_PATH to your local model directory or HF repo ID}"
+TASKS_PATH="${TASKS_PATH:?Set TASKS_PATH to a tasks JSONL file}"
+DATA_DIR="${DATA_DIR:?Set DATA_DIR to the matching FHIR data directory}"
+OUTPUT_DIR="${OUTPUT_DIR:?Set OUTPUT_DIR to the output run directory}"
+
+# Optional overrides
+PYTHON_BIN="${PYTHON_BIN:-python3}"
+FHIR_BIN_DIR="${FHIR_BIN_DIR:-${FHIR_ENV_ROOT}/rust/fhir-env-rs/target/release}"
+SCRIPTS_DIR="${FHIR_ENV_ROOT}/rust/fhir-env-rs/scripts"
+HARNESS="${HARNESS:-budget_fold_v3}"
+PROFILES="${PROFILES:-hapi-stock,epic-like,oracle-like}"
+CONTEXT_BUDGET="${CONTEXT_BUDGET:-32768}"
+MAX_TURNS="${MAX_TURNS:-40}"
+MAX_CALLS="${MAX_CALLS:-60}"
+N_SAMPLES="${N_SAMPLES:-1}"
+CONCURRENCY="${CONCURRENCY:-16}"
+RUNTIME_GUARDS="${RUNTIME_GUARDS:-0}"
+VLLM_EXTRA_ARGS="${VLLM_EXTRA_ARGS:-}"
+VLLM_PORT="${VLLM_PORT:-$(( 18000 + (${SLURM_JOB_ID:-0} % 10000) ))}"
+
+mkdir -p "${OUTPUT_DIR}"
+
+export PYTHONPATH="${FHIR_ENV_ROOT}/rust/fhir-env-rs/python:${FHIR_BIN_DIR}:${SCRIPTS_DIR}:${PYTHONPATH:-}"
+export FHIR_ENV_RS_LIB_DIR="${FHIR_BIN_DIR}"
+export FHIR_BIN="${FHIR_BIN_DIR}/fhir"
+export FHIR_SERVER_BIN="${FHIR_BIN_DIR}/fhir-env-server"
+export FHIR_SANDBOX_INIT_BIN="${FHIR_BIN_DIR}/fhir-sandbox-init"
+
+cleanup() {
+  if [[ -n "${VLLM_PID:-}" ]]; then
+    kill "${VLLM_PID}" 2>/dev/null || true
+    wait "${VLLM_PID}" 2>/dev/null || true
+  fi
+}
+trap cleanup EXIT
+
+echo "[fhir-eval] Starting local vLLM server on port ${VLLM_PORT}..."
+# Adapt this command to your cluster's vLLM environment (venv, conda, or container runtime).
+# shellcheck disable=SC2086
+"${PYTHON_BIN}" -m vllm.entrypoints.openai.api_server \
+  --model "${MODEL_PATH}" \
+  --host 127.0.0.1 \
+  --port "${VLLM_PORT}" \
+  --max-model-len "${CONTEXT_BUDGET}" \
+  --enable-auto-tool-choice \
+  ${VLLM_EXTRA_ARGS} \
+  > "${OUTPUT_DIR}/vllm.log" 2>&1 &
+VLLM_PID=$!
+
+# Wait for vLLM readiness
+for _ in $(seq 1 180); do
+  if curl -sf "http://127.0.0.1:${VLLM_PORT}/v1/models" >/dev/null 2>&1; then
+    break
+  fi
+  if ! kill -0 "${VLLM_PID}" 2>/dev/null; then
+    echo "[fhir-eval] ERROR: vLLM exited prematurely. Check ${OUTPUT_DIR}/vllm.log" >&2
+    exit 1
+  fi
+  sleep 2
+done
+
+GUARD_ARGS=()
+if [[ "${RUNTIME_GUARDS}" == "1" ]]; then
+  GUARD_ARGS+=(--runtime-guards)
+fi
+
+echo "[fhir-eval] Running eval_v1.py..."
+"${PYTHON_BIN}" "${SCRIPTS_DIR}/eval_v1.py" \
+  --tasks "${TASKS_PATH}" \
+  --data-dir "${DATA_DIR}" \
+  --output-dir "${OUTPUT_DIR}" \
+  --base-url "http://127.0.0.1:${VLLM_PORT}/v1" \
+  --model "${MODEL_PATH}" \
+  --harness "${HARNESS}" \
+  --profile "${PROFILES}" \
+  --context-budget "${CONTEXT_BUDGET}" \
+  --max-turns "${MAX_TURNS}" \
+  --max-calls "${MAX_CALLS}" \
+  --n-samples "${N_SAMPLES}" \
+  --concurrency "${CONCURRENCY}" \
+  "${GUARD_ARGS[@]}"
+
+echo "[fhir-eval] Completed cleanly -> ${OUTPUT_DIR}"

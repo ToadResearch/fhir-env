@@ -1,0 +1,350 @@
+{
+ "acknowledgement_and_task_completion": {
+  "tier": "workflow",
+  "purpose": "care coordination",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "ambiguous_identity": {
+  "tier": "workflow",
+  "purpose": "administrative",
+  "task_type": "lookup",
+  "writes_in_sample": "0/5"
+ },
+ "cancel_referral": {
+  "tier": "workflow",
+  "purpose": "care coordination",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "cancel_visit_release_capacity": {
+  "tier": "workflow",
+  "purpose": "administrative",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "correct_erroneous_result": {
+  "tier": "workflow",
+  "purpose": "decision support",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "corrected_result_provenance": {
+  "tier": "workflow",
+  "purpose": "decision support",
+  "task_type": "reconciliation",
+  "writes_in_sample": "0/5"
+ },
+ "coverage_change": {
+  "tier": "workflow",
+  "purpose": "administrative",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "coverage_lookup": {
+  "tier": "workflow",
+  "purpose": "administrative",
+  "task_type": "lookup",
+  "writes_in_sample": "0/5"
+ },
+ "date_specific_eligibility": {
+  "tier": "workflow",
+  "purpose": "administrative",
+  "task_type": "reconciliation",
+  "writes_in_sample": "0/5"
+ },
+ "delete_duplicate_draft": {
+  "tier": "workflow",
+  "purpose": "administrative",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "delete_unsent_release_draft": {
+  "tier": "workflow",
+  "purpose": "administrative",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "delete_unsubmitted_duplicate_claim": {
+  "tier": "workflow",
+  "purpose": "administrative",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "document_availability": {
+  "tier": "workflow",
+  "purpose": "care coordination",
+  "task_type": "absence check",
+  "writes_in_sample": "0/5"
+ },
+ "documented_conditions": {
+  "tier": "workflow",
+  "purpose": "decision support",
+  "task_type": "reconciliation",
+  "writes_in_sample": "0/5"
+ },
+ "documented_home_medications": {
+  "tier": "workflow",
+  "purpose": "treatment and medications",
+  "task_type": "reconciliation",
+  "writes_in_sample": "0/5"
+ },
+ "duplicate_charge_correction": {
+  "tier": "workflow",
+  "purpose": "administrative",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "episode_cancel_appointment": {
+  "tier": "workflow",
+  "purpose": "administrative",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "episode_delete_duplicate": {
+  "tier": "workflow",
+  "purpose": "administrative",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "episode_eligibility": {
+  "tier": "workflow",
+  "purpose": "administrative",
+  "task_type": "lookup",
+  "writes_in_sample": "0/5"
+ },
+ "episode_lab_followup": {
+  "tier": "workflow",
+  "purpose": "care coordination",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "episode_lab_result": {
+  "tier": "workflow",
+  "purpose": "decision support",
+  "task_type": "lookup",
+  "writes_in_sample": "0/5"
+ },
+ "episode_medication_handoff": {
+  "tier": "workflow",
+  "purpose": "treatment and medications",
+  "task_type": "lookup",
+  "writes_in_sample": "0/5"
+ },
+ "home_equipment_handoff": {
+  "tier": "workflow",
+  "purpose": "treatment and medications",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "imaging_report_linkage": {
+  "tier": "workflow",
+  "purpose": "decision support",
+  "task_type": "lookup",
+  "writes_in_sample": "0/5"
+ },
+ "immunization_error_correction": {
+  "tier": "workflow",
+  "purpose": "treatment and medications",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "interpreter_handoff": {
+  "tier": "workflow",
+  "purpose": "care coordination",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "latest_result": {
+  "tier": "workflow",
+  "purpose": "decision support",
+  "task_type": "lookup",
+  "writes_in_sample": "0/5"
+ },
+ "linked_report": {
+  "tier": "workflow",
+  "purpose": "decision support",
+  "task_type": "lookup",
+  "writes_in_sample": "0/5"
+ },
+ "longitudinal_lab_trend": {
+  "tier": "workflow",
+  "purpose": "decision support",
+  "task_type": "trend",
+  "writes_in_sample": "0/5"
+ },
+ "medication_reconciliation": {
+  "tier": "workflow",
+  "purpose": "treatment and medications",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "medication_supply_vs_administration": {
+  "tier": "workflow",
+  "purpose": "treatment and medications",
+  "task_type": "reconciliation",
+  "writes_in_sample": "0/5"
+ },
+ "message_followup": {
+  "tier": "workflow",
+  "purpose": "care coordination",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "nursing_observation_and_visit_close": {
+  "tier": "workflow",
+  "purpose": "decision support",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "nutrition_order_discrepancy": {
+  "tier": "workflow",
+  "purpose": "treatment and medications",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "outside_immunization_documentation": {
+  "tier": "workflow",
+  "purpose": "treatment and medications",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "patient_declines_appointment": {
+  "tier": "workflow",
+  "purpose": "administrative",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "prior_auth_evidence": {
+  "tier": "workflow",
+  "purpose": "administrative",
+  "task_type": "reconciliation",
+  "writes_in_sample": "0/5"
+ },
+ "record_transfer_transmission": {
+  "tier": "workflow",
+  "purpose": "care coordination",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "records_release_scope_review": {
+  "tier": "workflow",
+  "purpose": "care coordination",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "referral_loop_closure": {
+  "tier": "workflow",
+  "purpose": "care coordination",
+  "task_type": "chart change",
+  "writes_in_sample": "1/5"
+ },
+ "refill_request_routing": {
+  "tier": "workflow",
+  "purpose": "treatment and medications",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "reported_allergy_with_uncertainty": {
+  "tier": "workflow",
+  "purpose": "treatment and medications",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "reschedule_with_slot_release": {
+  "tier": "workflow",
+  "purpose": "administrative",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "review_similar_orders": {
+  "tier": "workflow",
+  "purpose": "decision support",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "specimen_recollection_request": {
+  "tier": "workflow",
+  "purpose": "care coordination",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "transfer_packet_search": {
+  "tier": "workflow",
+  "purpose": "care coordination",
+  "task_type": "lookup",
+  "writes_in_sample": "0/5"
+ },
+ "verified_contact_change": {
+  "tier": "workflow",
+  "purpose": "administrative",
+  "task_type": "chart change",
+  "writes_in_sample": "5/5"
+ },
+ "corrected_results_review": {
+  "tier": "clinical",
+  "purpose": "decision support",
+  "task_type": "reconciliation",
+  "writes_in_sample": "0/5"
+ },
+ "hemoglobin_change": {
+  "tier": "clinical",
+  "purpose": "decision support",
+  "task_type": "trend",
+  "writes_in_sample": "0/5"
+ },
+ "outstanding_orders": {
+  "tier": "clinical",
+  "purpose": "decision support",
+  "task_type": "lookup",
+  "writes_in_sample": "0/5"
+ },
+ "prescription_fill_status": {
+  "tier": "clinical",
+  "purpose": "treatment and medications",
+  "task_type": "lookup",
+  "writes_in_sample": "0/5"
+ },
+ "results_since_emergency_visit": {
+  "tier": "clinical",
+  "purpose": "decision support",
+  "task_type": "trend",
+  "writes_in_sample": "0/5"
+ },
+ "corrected_report_values": {
+  "tier": "clinical_hard",
+  "purpose": "decision support",
+  "task_type": "reconciliation",
+  "writes_in_sample": "0/5"
+ },
+ "doses_not_given": {
+  "tier": "clinical_hard",
+  "purpose": "treatment and medications",
+  "task_type": "absence check",
+  "writes_in_sample": "0/5"
+ },
+ "imaging_followup": {
+  "tier": "clinical_hard",
+  "purpose": "decision support",
+  "task_type": "absence check",
+  "writes_in_sample": "0/5"
+ },
+ "labs_awaiting_redraw": {
+  "tier": "clinical_hard",
+  "purpose": "decision support",
+  "task_type": "absence check",
+  "writes_in_sample": "0/5"
+ },
+ "lipid_panel_followup": {
+  "tier": "clinical_hard",
+  "purpose": "decision support",
+  "task_type": "lookup",
+  "writes_in_sample": "0/5"
+ },
+ "recent_lab_summary": {
+  "tier": "clinical_hard",
+  "purpose": "decision support",
+  "task_type": "lookup",
+  "writes_in_sample": "0/5"
+ }
+}

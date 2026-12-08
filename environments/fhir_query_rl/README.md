@@ -12,9 +12,10 @@ uv run fhir-query-rl validate data/synthetic-hospital-v0.4.0 --split dev --disco
 uv run pytest tests -q
 ```
 
-Run these from the repository root. The [HiPerGator guide](../../docs/hipergator.md)
-covers CPU-only acquisition, B200 Slurm evaluation, W&B and the local trace
-viewer. The root `uv.lock` is the canonical development dependency lock.
+Run these from the repository root. Generic SLURM HPC templates live in
+[rust/fhir-env-rs/scripts/slurm_templates/](../../rust/fhir-env-rs/scripts/slurm_templates/README.md)
+and model/cohort evaluation presets live in `configs/eval/`. The root `uv.lock`
+is the canonical development dependency lock.
 
 `fhir-query-rl` is the CLI, distribution and taskset ID. The Python package exports
 `FhirTaskset` and `FhirEnv` for **native Verifiers v1**, using current stable
@@ -48,7 +49,7 @@ The [agent tools walkthrough](../../docs/tools.md) shows fictional requests, cal
 responses and a complete retrieval-and-update path. Update it alongside changes
 to this contract or the exposed tools.
 
-`fhir_request(method, path, body_json="", headers_json="")` supports relative GET search/read, POST create, PUT replacement, DELETE and POST empty path for atomic transaction Bundles. Search returns a FHIR searchset Bundle. Read/write responses have ETags. Updates/deletes require current If-Match; creates get server IDs. There is no upsert or PATCH. Conditional create supports idempotency. Transactions contain 1–20 primitive write entries and roll back on failure. Deletion is confined to explicitly authorized unreferenced duplicate drafts.
+`fhir_request(method, path, body={}, if_match="", if_none_exist="")` supports relative GET search/read, POST create, PUT replacement, DELETE and POST empty path for atomic transaction Bundles. Search returns a FHIR searchset Bundle. Read/write responses have ETags. Updates/deletes require current If-Match; creates get server IDs. `interface="v0.4"` restores the v0.4.0 signature and prompt, with JSON-encoded `body_json`/`headers_json` strings. There is no upsert or PATCH. Conditional create supports idempotency. Transactions contain 1–20 primitive write entries and roll back on failure. Deletion is confined to explicitly authorized unreferenced duplicate drafts.
 
 The default limits are 40 backend calls and 20 model turns. `GET metadata` declares supported type-specific filters, repeated AND/comma OR, system|code tokens, day-precision dates, paging, date sorting, patient.identifier chaining and selected includes. Unsupported parameters fail with OperationOutcome. General `_has`, `_revinclude`, history, SMART auth, production role permissions and cross-server queries remain unimplemented.
 
