@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>lfm3 low-bit WebGPU test</title>
+<pre id="log"></pre>
+<script type="module">
+  import { runScenario } from './scenario.mjs';
+  const log = (m) => { console.log('[page] ' + m); document.getElementById('log').textContent += m + '\n'; fetch('/log', { method: 'POST', body: m }).catch(() => {}); };
+  console.log('[page] module start');
+  window.addEventListener('error', (e) => console.log('[page] error ' + e.message));
+  window.addEventListener('unhandledrejection', (e) => console.log('[page] rejection ' + (e.reason?.stack || e.reason)));
+  try {
+    log('webgpu: ' + !!navigator.gpu + ' ' + navigator.userAgent);
+    const r = await runScenario(location.origin, { log });
+    r.runtime = 'chromium'; r.userAgent = navigator.userAgent;
+    await fetch('/result', { method: 'POST', body: JSON.stringify(r) });
+  } catch (e) { log('ERROR ' + (e.stack || e)); await fetch('/result', { method: 'POST', body: JSON.stringify({ error: String(e.stack || e) }) }); }
+</script>

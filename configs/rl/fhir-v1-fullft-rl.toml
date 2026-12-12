@@ -1,0 +1,144 @@
+# Inkling-2-Mini Full Fine-Tuning RL baseline on FHIR v1 Realistic Cohort (Budget-Fold v3, `fhir_env_v1`).
+#
+# Companion full-FT baseline to `fhir-v1-lora-rl.toml`.
+# Adjust `[deployment]` (`num_train_gpus`, `num_infer_gpus`), `data_parallel_size`, and `ep`
+# for your available hardware.
+# NOTE: Full-FT AdamW checkpoints are large — keep `keep_last = 1` on shared storage.
+#
+# Usage:
+#   rl @ configs/rl/fhir-v1-fullft-rl.toml \
+#     --model.name "$MODEL_DIR" --inference.vllm.model "$MODEL_DIR" \
+#     --output-dir "$OUT_DIR"
+
+max_steps = 100
+seq_len = 16384
+output_dir = "outputs/fhir-v1-fullft-rl"
+clean = true
+env_vars = { PRIME_RUNS_MODE = "disabled" }
+
+[run]
+name = "inkling2-mini-fhir-v1-fullft-rl"
+
+[log]
+level = "info"
+
+[monitors.file]
+
+[weight_broadcast]
+type = "nccl"
+port = 29502
+
+[deployment]
+type = "single_node"
+# Override num_train_gpus / num_infer_gpus (and trainer.model.ep / inference.vllm.data_parallel_size) for your hardware.
+num_train_gpus = 1
+num_infer_gpus = 1
+
+[inference]
+use_deep_gemm = false
+enable_fp32_lm_head = true
+
+[inference.vllm]
+model = "<PATH_TO_INKLING2_MINI_BF16>"
+dtype = "bfloat16"
+data_parallel_size = 1
+max_model_len = 20480
+gpu_memory_utilization = 0.85
+max_num_seqs = 64
+max_num_batched_tokens = 4096
+block_size = 16
+enable_prefix_caching = true
+tool_call_parser = "inkling2"
+reasoning_parser = "inkling2"
+override_generation_config = { skip_special_tokens = false }
+
+[model]
+name = "<PATH_TO_INKLING2_MINI_BF16>"
+
+[trainer]
+dist_timeout_seconds = 1800
+enable_router_replay = true
+warmup = true
+
+[trainer.model]
+attn = "flash_attention_2"
+seq_len = 16384
+ep = 1
+cp = 1
+offload = "none"
+ac_offloading = "None"
+
+[trainer.model.ac]
+mode = "full"
+freq = 1
+
+[trainer.optim]
+type = "adamw"
+lr = 1e-6
+weight_decay = 0.0
+
+[ckpt]
+interval = 20
+keep_last = 1
+
+[orchestrator]
+pad_to_seq_len = true
+batch_size = 32
+
+[orchestrator.train]
+group_size = 8
+
+[orchestrator.train.algo]
+type = "grpo"
+loss_aggregation = "prompt"
+
+[orchestrator.train.sampling]
+temperature = 1.0
+max_completion_tokens = 4096
+
+[orchestrator.train.sampling.extra_body]
+skip_special_tokens = false
+
+[orchestrator.concurrency]
+initial_inflight = 64
+
+[orchestrator.renderer]
+name = "inkling-2"
+reasoning_effort = "low"
+tool_parser = "inkling2"
+
+[[orchestrator.train.source]]
+name = "fhir-v1-realistic-hapi"
+ratio = 1.0
+env.taskset.id = "fhir_env_v1"
+env.taskset.data_dir = "data/synthea-v1-2k/realistic"
+env.taskset.tasks_path = "data/synthea-v1-2k/realistic/tasks/train.jsonl"
+env.taskset.split = "train"
+env.taskset.exclude_eval_only = true
+env.taskset.task.profile = "hapi-stock"
+env.taskset.task.randomize_knobs = true
+env.taskset.task.max_turns = 40
+env.taskset.task.max_calls = 60
+env.taskset.task.context_token_budget = 16384
+env.taskset.task.unfinished_rollout_penalty = -0.5
+env.taskset.task.tool_error_penalty = 0.05
+env.agent.harness.id = "null"
+env.agent.runtime.type = "subprocess"
+
+[[orchestrator.train.source]]
+name = "fhir-v1-realistic-epic"
+ratio = 3.0
+env.taskset.id = "fhir_env_v1"
+env.taskset.data_dir = "data/synthea-v1-2k/realistic"
+env.taskset.tasks_path = "data/synthea-v1-2k/realistic/tasks/train.jsonl"
+env.taskset.split = "train"
+env.taskset.exclude_eval_only = true
+env.taskset.task.profile = "epic-like"
+env.taskset.task.randomize_knobs = true
+env.taskset.task.max_turns = 40
+env.taskset.task.max_calls = 60
+env.taskset.task.context_token_budget = 16384
+env.taskset.task.unfinished_rollout_penalty = -0.5
+env.taskset.task.tool_error_penalty = 0.05
+env.agent.harness.id = "null"
+env.agent.runtime.type = "subprocess"

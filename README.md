@@ -134,7 +134,10 @@ The viewer automatically reuses an installed project or campaign
 environment; the output tree can be overridden with `--outputs-dir`.
 
 - [Environment setup, loader arguments and tool contract](environments/fhir_query_rl/README.md)
+- [Calder Chart Console: Rust + React EHR chart viewer and exact trace replay UI](apps/ehr-console/README.md)
 - [Local demo: a chart console and a tool-calling agent on any OpenAI-compatible server](demo/README.md)
+- [Low-bit LFM3 inference runtime (pure Rust AVX2 CPU + WGSL WebGPU)](lowbit/README.md)
+- [`prime-rl` Inkling-2-Mini LoRA merge-on-broadcast patch and merge helper](patches/README.md)
 - [Metric definitions and checkpoint analysis](docs/metrics-and-evaluation.md)
 - [Resource generation and workflow taxonomy](docs/benchmark-v0.3.0.md)
 - [Browse task examples by workflow area](#task-examples)

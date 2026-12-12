@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>webgpu probe</title>
+<script type="module">
+  const r = { ua: navigator.userAgent, gpu: !!navigator.gpu };
+  try {
+    const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
+    if (a) { r.adapter = a.info ? { vendor: a.info.vendor, architecture: a.info.architecture, device: a.info.device, description: a.info.description } : 'no info';
+             r.features = [...a.features]; r.maxStorageBufferBindingSize = a.limits.maxStorageBufferBindingSize; r.maxBufferSize = a.limits.maxBufferSize;
+             r.maxStorageBuffersPerShaderStage = a.limits.maxStorageBuffersPerShaderStage; }
+  } catch (e) { r.error = String(e); }
+  console.log('[page] probe ' + JSON.stringify(r));
+  await fetch('/result', { method: 'POST', body: JSON.stringify(r) });
+</script>

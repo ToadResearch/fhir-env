@@ -1,0 +1,25 @@
+[package]
+name = "ehrc-server"
+description = "Local backend for the Calder chart console: links the fhir-env Rust runtime in-process."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ehrc-server"
+path = "src/main.rs"
+
+[dependencies]
+ehrc-core = { path = "../core" }
+fhir-env-runtime = { path = "../../../../rust/fhir-env-rs/crates/fhir-env-runtime" }
+serde.workspace = true
+serde_json.workspace = true
+axum = "0.7"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "signal"] }
+tokio-stream = "0.1"
+tower-http = { version = "0.6", features = ["fs", "compression-gzip"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+flate2 = "1.0"
+rayon = "1.10"
+toml = "0.8"
+parking_lot = "0.12"

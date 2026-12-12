@@ -1,0 +1,18 @@
+# Copy to config.local.toml (git-ignored). Endpoints are any OpenAI-compatible
+# /v1 server. Keys are read here or, better, from an environment variable; they
+# are sent only to that endpoint, never returned to the browser and never logged.
+
+[[endpoints]]
+name = "Local vLLM"
+base_url = "http://127.0.0.1:8000/v1"
+model = ""                      # blank = first model the endpoint lists
+
+[[endpoints]]
+name = "Local llama.cpp"
+base_url = "http://127.0.0.1:8080/v1"
+
+# [[endpoints]]
+# name = "Hosted"
+# base_url = "https://example.invalid/v1"
+# model = "your-model-id"
+# api_key_env = "MY_PROVIDER_API_KEY"   # name of the env var holding the key

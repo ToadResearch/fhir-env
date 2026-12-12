@@ -1,0 +1,19 @@
+[package]
+name = "lfm3-web"
+version = "0.1.0"
+edition = "2021"
+description = "Browser build of lfm3-gpu (wasm32 + WebGPU) with a small JS API"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+lfm3-gpu = { path = "../webgpu", default-features = false }
+lfm3-rs = { path = "../lfm3-rs", default-features = false, features = ["text"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+anyhow = "1"
+serde_json = "1"

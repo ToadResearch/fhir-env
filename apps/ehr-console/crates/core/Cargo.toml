@@ -1,0 +1,12 @@
+[package]
+name = "ehrc-core"
+description = "Pure (no I/O) chart normalisation and trace-to-chart linking for the Calder console. Builds for native and wasm32."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+regex.workspace = true
+base64.workspace = true

@@ -1,0 +1,12 @@
+# Everything under data/ is fetched locally and never committed.
+# data/local-only/ holds MIMIC-IV-derived material (PhysioNet DUA): never publish, upload or bundle it.
+data/
+.bin/
+
+target/
+node_modules/
+dist/
+config.local.toml
+*.pyc
+__pycache__/
+.DS_Store

@@ -1,0 +1,2654 @@
+diff --git a/packages/prime-rl-configs/src/prime_rl/configs/rl.py b/packages/prime-rl-configs/src/prime_rl/configs/rl.py
+--- a/packages/prime-rl-configs/src/prime_rl/configs/rl.py	2026-11-24 00:31:10.000000000 -0500
++++ b/packages/prime-rl-configs/src/prime_rl/configs/rl.py	2026-11-28 08:45:16.000000000 -0500
+@@ -446,21 +446,29 @@
+         """Auto-setup shared weight broadcast config for trainer, orchestrator, and inference.
+ 
+         Defaults to NCCL broadcast when no ``weight_broadcast`` is configured. Falls back to
+-        filesystem when LoRA is enabled (not yet supported by in-memory transfer), when no
++        filesystem when LoRA adapter broadcast is enabled (``merge_on_broadcast=False``), when no
+         inference server is configured, or with ``rollout_transport.retain`` (a restarted
+         trainer cannot rejoin an in-memory transfer group).
+         """
+         retain = self.trainer.rollout_transport.retain
++        lora = self.trainer.model.lora
++        lora_adapter_broadcast = lora is not None and not lora.merge_on_broadcast
++        lora_merged_broadcast = lora is not None and lora.merge_on_broadcast
+         if self.weight_broadcast is None:
+-            if self.trainer.model.lora is not None or self.inference is None or retain:
++            if lora_adapter_broadcast or self.inference is None or retain:
+                 self.weight_broadcast = FileSystemWeightBroadcastConfig()
+             else:
+                 self.weight_broadcast = NCCLWeightBroadcastConfig()
+-        if self.weight_broadcast.type != "filesystem" and self.trainer.model.lora is not None:
++        if self.weight_broadcast.type != "filesystem" and lora_adapter_broadcast:
+             raise ValueError(
+-                "LoRA requires weight_broadcast.type = 'filesystem': vLLM loads adapters only from a "
+-                "PEFT-shaped directory on disk (LoRAModel.from_local_checkpoint) - in-memory transports "
+-                "have no disk artifact to load from."
++                "LoRA requires weight_broadcast.type = 'filesystem' (or set trainer.model.lora.merge_on_broadcast = true "
++                "for NCCL broadcast): vLLM loads adapters only from a PEFT-shaped directory on disk "
++                "(LoRAModel.from_local_checkpoint) - in-memory transports have no disk artifact to load from."
++            )
++        if lora_merged_broadcast and self.weight_broadcast.type not in ("nccl", "filesystem"):
++            raise ValueError(
++                f"trainer.model.lora.merge_on_broadcast supports weight_broadcast.type 'nccl' or 'filesystem', "
++                f"got '{self.weight_broadcast.type}'."
+             )
+         if self.weight_broadcast.type != "filesystem" and retain:
+             raise ValueError(
+@@ -541,10 +549,17 @@
+ 
+     @model_validator(mode="after")
+     def auto_setup_lora(self):
+-        if self.trainer.model.lora is not None:
+-            if self.inference is not None:
++        lora = self.trainer.model.lora
++        if lora is not None:
++            if lora.merge_on_broadcast:
++                if self.inference is not None and self.inference.vllm.enable_lora:
++                    raise ValueError(
++                        "inference.vllm.enable_lora must be false when trainer.model.lora.merge_on_broadcast is true: "
++                        "the trainer broadcasts merged full weights rather than runtime PEFT adapters."
++                    )
++            elif self.inference is not None:
+                 self.inference.vllm.enable_lora = True
+-                self.inference.vllm.max_lora_rank = self.trainer.model.lora.rank
++                self.inference.vllm.max_lora_rank = lora.rank
+             else:
+                 warnings.warn(
+                     "LoRA is enabled, but inference is not configured. When manually starting the inference server, "
+diff --git a/packages/prime-rl-configs/src/prime_rl/configs/supervised.py b/packages/prime-rl-configs/src/prime_rl/configs/supervised.py
+--- a/packages/prime-rl-configs/src/prime_rl/configs/supervised.py	2026-11-24 00:31:10.000000000 -0500
++++ b/packages/prime-rl-configs/src/prime_rl/configs/supervised.py	2026-11-28 08:45:16.000000000 -0500
+@@ -265,11 +265,18 @@
+                 raise ValueError("[inference] is only used for online evals — add an [eval] block or remove it.")
+             return self
+ 
+-        # LoRA runs broadcast the raw adapter, which evals reload via /load_lora_adapter
+-        if self.model.lora is not None:
+-            if self.inference is not None:
++        # LoRA runs broadcast the raw adapter (unless merge_on_broadcast is set), which evals reload via /load_lora_adapter
++        lora = self.model.lora
++        lora_adapter_broadcast = lora is not None and not lora.merge_on_broadcast
++        if lora is not None:
++            if lora.merge_on_broadcast:
++                if self.inference is not None and self.inference.vllm.enable_lora:
++                    raise ValueError(
++                        "inference.vllm.enable_lora must be false when model.lora.merge_on_broadcast is true."
++                    )
++            elif self.inference is not None:
+                 self.inference.vllm.enable_lora = True
+-                self.inference.vllm.max_lora_rank = self.model.lora.rank
++                self.inference.vllm.max_lora_rank = lora.rank
+             else:
+                 warnings.warn(
+                     "LoRA is enabled, but inference is not configured. When manually starting the inference server, "
+@@ -282,17 +289,18 @@
+             setup_dummy_load(self.inference, self.model.init.type == "scratch")
+ 
+         if self.weight_broadcast is None:
+-            if self.model.lora is not None or self.inference is None:
++            if lora_adapter_broadcast or self.inference is None:
+                 self.weight_broadcast = FileSystemWeightBroadcastConfig()
+             else:
+                 self.weight_broadcast = NCCLWeightBroadcastConfig()
+         if self.weight_broadcast.type != "filesystem":
+             if self.weight_broadcast.type in ("nixl", "modelexpress"):
+                 raise ValueError("NIXL and ModelExpress weight broadcast are not supported for SFT online evals.")
+-            if self.model.lora is not None:
++            if lora_adapter_broadcast:
+                 raise ValueError(
+-                    "LoRA training is not yet supported with in-memory weight broadcast. "
+-                    "Set weight_broadcast.type = 'filesystem'."
++                    "LoRA training is not yet supported with in-memory weight broadcast unless "
++                    "model.lora.merge_on_broadcast = true. Set weight_broadcast.type = 'filesystem' "
++                    "or enable model.lora.merge_on_broadcast."
+                 )
+ 
+         if self.deployment.type == "multi_node":
+diff --git a/packages/prime-rl-configs/src/prime_rl/configs/trainer.py b/packages/prime-rl-configs/src/prime_rl/configs/trainer.py
+--- a/packages/prime-rl-configs/src/prime_rl/configs/trainer.py	2026-11-24 00:31:10.000000000 -0500
++++ b/packages/prime-rl-configs/src/prime_rl/configs/trainer.py	2026-11-28 08:44:55.000000000 -0500
+@@ -106,6 +106,19 @@
+     ]
+     """Module names or regex patterns to apply LoRA to. Simple names (e.g. ``q_proj``) match any component in the module path; regex patterns match anywhere in the name. Names unknown to the current model are silently ignored, so defaults cover multiple architectures. NemotronH note: ``experts`` matches the ReLU² grouped experts; ``fc1_latent_proj``/``fc2_latent_proj`` adapt the latent projections. Add ``in_proj``/``out_proj`` to also LoRA Mamba."""
+ 
++    merge_on_broadcast: bool = False
++    """Merge LoRA weights into base weights on the fly during weight broadcast instead of sending a PEFT adapter.
++
++    When enabled, each layer's effective weights ``W_base + (alpha / rank) * (B @ A)`` are materialized
++    non-destructively (without mutating live trainer weights, adapters, or optimizer state) and broadcast as
++    standard full HF weights over NCCL or filesystem. Keeps native vLLM decode speed and supports models without
++    vLLM LoRA plugin support (such as Inkling 2 / Inkling 2 Mini)."""
++
++    save_only_adapter: bool = True
++    """Save only LoRA adapter parameters (plus LoRA optimizer state, scheduler, and progress) in trainer DCP
++    checkpoints instead of repeating frozen base weights on disk. On resume, pretrained base weights are loaded
++    from ``model.name`` before restoring the adapter checkpoint."""
++
+ 
+ class DebugModelConfig(BaseConfig):
+     num_layers: int | None = None
+@@ -851,10 +864,18 @@
+     @model_validator(mode="after")
+     def validate_lora_broadcast(self):
+         if self.model.lora is not None and self.weight_broadcast.type in ("nccl", "nixl", "modelexpress"):
+-            raise ValueError(
+-                "LoRA requires weight_broadcast.type = 'filesystem': vLLM loads adapters only from a "
+-                "PEFT-shaped directory on disk - in-memory transports have no disk artifact to load from."
+-            )
++            if self.model.lora.merge_on_broadcast:
++                if self.weight_broadcast.type != "nccl":
++                    raise ValueError(
++                        f"model.lora.merge_on_broadcast supports weight_broadcast.type 'nccl' or 'filesystem', "
++                        f"got '{self.weight_broadcast.type}'."
++                    )
++            else:
++                raise ValueError(
++                    "LoRA requires weight_broadcast.type = 'filesystem' (or set model.lora.merge_on_broadcast = true "
++                    "for NCCL broadcast): vLLM loads adapters only from a PEFT-shaped directory on disk "
++                    "(LoRAModel.from_local_checkpoint) - in-memory transports have no disk artifact to load from."
++                )
+         return self
+ 
+     @model_validator(mode="after")
+diff --git a/src/prime_rl/trainer/ckpt.py b/src/prime_rl/trainer/ckpt.py
+--- a/src/prime_rl/trainer/ckpt.py	2026-11-24 00:31:10.000000000 -0500
++++ b/src/prime_rl/trainer/ckpt.py	2026-11-28 08:48:41.000000000 -0500
+@@ -14,6 +14,7 @@
+ from torch import nn
+ from torch.distributed.checkpoint import FileSystemReader, FileSystemWriter
+ from torch.distributed.checkpoint.state_dict import (
++    StateDictOptions,
+     get_model_state_dict,
+     get_state_dict,
+     set_model_state_dict,
+@@ -32,7 +33,7 @@
+ from prime_rl.configs.shared import ResumeConfig
+ from prime_rl.configs.trainer import CheckpointConfig, ModelConfig
+ from prime_rl.trainer.data import with_workers
+-from prime_rl.trainer.lora import has_lora_layers
++from prime_rl.trainer.lora import collect_lora_checkpoint_metadata, has_lora_layers, is_lora_key
+ from prime_rl.trainer.models.base import PreTrainedModelPrimeRL
+ from prime_rl.trainer.models.conversion_ops import view_mapping
+ from prime_rl.trainer.models.fusions import (
+@@ -283,6 +284,25 @@
+         logger.warning(f"Failed to remove {path}: {e}, skipping cleanup")
+ 
+ 
++LORA_CHECKPOINT_METADATA_FILE = "lora_checkpoint.json"
++
++
++def is_lora_only_checkpoint(path: Path) -> bool:
++    """Return True if the DCP checkpoint at ``path`` (``step_<N>/trainer`` or ``step_<N>``) stores only LoRA adapter weights."""
++    dcp_dir = path / "trainer" if (path / "trainer" / ".metadata").exists() else path
++    meta_file = dcp_dir / LORA_CHECKPOINT_METADATA_FILE
++    if meta_file.is_file():
++        try:
++            return bool(json.loads(meta_file.read_text()).get("lora_only", False))
++        except (OSError, json.JSONDecodeError):
++            pass
++    if not (dcp_dir / ".metadata").exists():
++        return False
++    saved = FileSystemReader(dcp_dir).read_metadata().state_dict_metadata
++    model_keys = [name for name in saved if name.startswith("app.model.")]
++    return bool(model_keys) and all(is_lora_key(name) for name in model_keys)
++
++
+ class AppState(Stateful):
+     """
+     A wrapper for checkpointing the trainer with sharded weights and optimizer
+@@ -300,6 +320,7 @@
+         progress: Progress | None,
+         optimizer_state: bool = True,
+         masters_in_optimizer_state: bool = False,
++        lora_only: bool = False,
+     ):
+         self.model = model
+         self.scheduler = scheduler
+@@ -309,6 +330,8 @@
+         model weights that full offload keeps in its optimizer, its FP32 masters, still load."""
+         self.masters_in_optimizer_state = masters_in_optimizer_state
+         """Keep full offload's masters in the optimizer state, the layout of `_saved_masters_in_optimizer_state`."""
++        self.lora_only = lora_only
++        """Save/load only LoRA adapter parameters in ``model`` (frozen base weights stay loaded from ``model.name``)."""
+         self.optimizers = optimizers if optimizer_state else [o for o in optimizers if _keeps_weights(o)]
+         self.weights_in_model_state: dict[str, str] = {}
+         """The optimizer state entries that the last state dict holds as model weights, by parameter name."""
+@@ -327,6 +350,8 @@
+         # Automatically manages FSDP FQN's, as well as sets the default state dict type to FSDP.SHARDED_STATE_DICT
+         checkpoint_optimizers = self._get_checkpoint_optimizers()
+         model_state_dict, optimizer_state_dict = get_state_dict(self.model, checkpoint_optimizers)
++        if self.lora_only:
++            model_state_dict = {key: value for key, value in model_state_dict.items() if is_lora_key(key)}
+         if cpu_optimizer_state:
+             optimizer_state_dict = _copy_cpu_state_split_on_sharded_dim_to_gpu(self.model, optimizer_state_dict)
+         # Runtime fusions own one physical state tensor per fused parameter; the checkpoint
+@@ -366,15 +391,25 @@
+                 optimizer.finish_checkpoint_save()
+ 
+         if self._has_cpu_offload():
+-            torch.cuda.synchronize()
++            if torch.cuda.is_available():
++                torch.cuda.synchronize()
+             gc.collect()
+-            torch.cuda.empty_cache()
++            if torch.cuda.is_available():
++                torch.cuda.empty_cache()
+ 
+         return state_dict
+ 
+     def load_state_dict(self, state_dict: dict[str, Any]):
+         checkpoint_optimizers = self._get_checkpoint_optimizers()
+         has_cpu_offload = self._has_cpu_offload()
++        if self.lora_only:
++            expected_lora_keys = {key for key in get_model_state_dict(self.model) if is_lora_key(key)}
++            loaded_lora_keys = set(state_dict["model"].keys())
++            if expected_lora_keys != loaded_lora_keys:
++                missing = sorted(expected_lora_keys - loaded_lora_keys)[:5]
++                unexpected = sorted(loaded_lora_keys - expected_lora_keys)[:5]
++                raise RuntimeError(f"LoRA checkpoint key mismatch: missing={missing}, unexpected={unexpected}")
++        load_options = StateDictOptions(strict=not self.lora_only)
+         # Full offload's masters load as model weights. A packed parameter's master is aliased only where the packing
+         # dimension is unsharded, so they rejoin the optimizer state that the write-back below packs.
+         optimizer_state_dict = state_dict.get("optimizers", {"state": {}})
+@@ -382,7 +417,7 @@
+             optimizer_state_dict["state"].setdefault(fqn, {})[key] = state_dict["model"][fqn]
+ 
+         if not self.optimizer_state:
+-            set_model_state_dict(self.model, model_state_dict=state_dict["model"])
++            set_model_state_dict(self.model, model_state_dict=state_dict["model"], options=load_options)
+             write_back_loaded_packed_optimizer_state(self.model, checkpoint_optimizers, optimizer_state_dict)
+         elif has_cpu_offload:
+             # When CPU offload is on, the optimizer is already loaded by the time we
+@@ -396,7 +431,7 @@
+             # detaching optim.state from the tensors we just populated. So we only
+             # apply the model side here and flip the wrappers to initialized so
+             # subsequent steps take the steady-state path.
+-            set_model_state_dict(self.model, model_state_dict=state_dict["model"])
++            set_model_state_dict(self.model, model_state_dict=state_dict["model"], options=load_options)
+             # The template only aliases a packed parameter's state where the packing
+             # dimension is unsharded, so the loaded logical entries are packed back in.
+             write_back_loaded_packed_optimizer_state(self.model, checkpoint_optimizers, optimizer_state_dict)
+@@ -426,6 +461,7 @@
+                 optim_state_dict=join_loaded_optimizer_state_for_runtime(
+                     self.model, optimizer_state_dict, runtime_optimizer_state_dict
+                 ),
++                options=load_options,
+             )
+ 
+         if self.scheduler is not None:
+@@ -444,10 +480,13 @@
+         config: CheckpointConfig,
+         model_files: ModelFiles,
+         resume: ResumeConfig | None = None,
++        *,
++        save_only_adapter: bool = True,
+     ):
+         self.config = config
+         self.model_files = model_files
+         self.skip_optimizer = config.skip_optimizer
++        self.save_only_adapter = save_only_adapter
+         self.ckpt_dir = get_ckpt_dir(output_dir)
+         self.logger = get_logger()
+         self.world = get_world()
+@@ -486,7 +525,8 @@
+         self.logger.debug(f"Saving training checkpoint to {path}")
+         start_time = time.perf_counter()
+ 
+-        app_state = AppState(model, optimizers, scheduler, progress)
++        lora_only = self.save_only_adapter and has_lora_layers(model)
++        app_state = AppState(model, optimizers, scheduler, progress, lora_only=lora_only)
+ 
+         # Checkpoint the local dataloader
+         if dataloader is not None:
+@@ -499,8 +539,13 @@
+             torch.distributed.barrier(group=get_dcp_group())
+             torch.save(dataloader.state_dict(), dataloader_dir / f"rank_{self.world.rank}.pt")
+ 
+-        # Before the sharded state, so the mapping is in place once .metadata appears
++        # Before the sharded state, so metadata files are in place once .metadata appears
+         self._save_mapping(path, model)
++        if lora_only and self.world.is_master:
++            path.mkdir(parents=True, exist_ok=True)
++            (path / LORA_CHECKPOINT_METADATA_FILE).write_text(
++                json.dumps(collect_lora_checkpoint_metadata(model), indent=2, sort_keys=True) + "\n"
++            )
+         if not self.config.async_save:
+             dcp_save({"app": app_state}, checkpoint_id=path, process_group=get_dcp_group())
+             self.logger.debug(f"Saved training checkpoint in {format_time(time.perf_counter() - start_time)}")
+@@ -720,11 +765,17 @@
+     ckpt_config: CheckpointConfig | None,
+     model_files: ModelFiles,
+     resume: ResumeConfig | None = None,
++    *,
++    save_only_adapter: bool = True,
+ ) -> CheckpointManager:
+     """The checkpoint manager always exists: ``resume`` decides whether it loads,
+     ``ckpt`` whether it saves (a resume without ``ckpt`` loads but saves nothing)."""
+     return CheckpointManager(
+-        ckpt_output_dir(output_dir, ckpt_config), ckpt_config or CheckpointConfig(), model_files, resume
++        ckpt_output_dir(output_dir, ckpt_config),
++        ckpt_config or CheckpointConfig(),
++        model_files,
++        resume,
++        save_only_adapter=save_only_adapter,
+     )
+ 
+ 
+@@ -752,6 +803,12 @@
+     *,
+     model_only: bool,
+ ) -> None:
++    lora_only = is_lora_only_checkpoint(path)
++    if lora_only and not has_lora_layers(model):
++        raise ValueError(
++            f"Checkpoint at {path} is a LoRA-only checkpoint, but the target model has no LoRA layers. "
++            "Enable [trainer.model.lora] or merge the checkpoint first with tools/merge_lora_to_bf16.py."
++        )
+     masters_in_optimizer_state = not model_only and _saved_masters_in_optimizer_state(path, optimizers)
+     app_state = AppState(
+         model,
+@@ -760,13 +817,15 @@
+         progress,
+         optimizer_state=not model_only,
+         masters_in_optimizer_state=masters_in_optimizer_state,
++        lora_only=lora_only,
+     )
+     dcp_load(state_dict={"app": app_state}, checkpoint_id=path, process_group=get_dcp_group())
+     # DCP materializes the optimizer state with a zero-grad step, which allocates a full set of
+     # gradients. Left in the allocator cache, those blocks fragment the pool and the first step
+     # reserves on top of them instead of reusing them.
+     gc.collect()
+-    torch.cuda.empty_cache()
++    if torch.cuda.is_available():
++        torch.cuda.empty_cache()
+     if model_only:
+         for optimizer in optimizers:
+             if isinstance(optimizer, OffloadOptimizer):
+diff --git a/src/prime_rl/trainer/lora.py b/src/prime_rl/trainer/lora.py
+--- a/src/prime_rl/trainer/lora.py	2026-11-24 00:31:10.000000000 -0500
++++ b/src/prime_rl/trainer/lora.py	2026-12-01 06:38:03.000000000 -0500
+@@ -1,5 +1,6 @@
++from collections.abc import Iterator
+ import re
+-from typing import Callable, List
++from typing import Any, Callable, List
+ 
+ import torch
+ import torch.nn as nn
+@@ -65,14 +66,127 @@
+     return _LORA_STATE
+ 
+ 
++def is_lora_key(key: str) -> bool:
++    """Return True if a state-dict key belongs to a LoRA A/B adapter tensor."""
++    return "lora_A" in key or "lora_B" in key
++
++
++def canonical_lora_prefix(name: str) -> str:
++    """Normalize wrapper segments (activation checkpointing, torch.compile) out of a module path."""
++    return ".".join(part for part in name.split(".") if part not in ("_checkpoint_wrapped_module", "_orig_mod"))
++
++
++def iter_lora_modules(model: nn.Module) -> Iterator[tuple[str, LoRAModule]]:
++    """Yield ``(canonical_prefix, lora_module)`` for every LoRAModule in ``model``."""
++    for name, module in model.named_modules():
++        if isinstance(module, LoRAModule):
++            yield canonical_lora_prefix(name), module
++
++
+ def strip_lora_from_state_dict(state_dict: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+     """Strip LoRA from the state dict."""
+-    new_state_dict = {}
+-    for key, value in state_dict.items():
+-        if "lora_A" in key or "lora_B" in key:
+-            continue
+-        new_state_dict[key] = value
+-    return new_state_dict
++    return {key: value for key, value in state_dict.items() if not is_lora_key(key)}
++
++
++@torch.no_grad()
++def merge_lora_into_state_dict(
++    model: nn.Module,
++    state_dict: dict[str, torch.Tensor],
++    *,
++    keep_in_fp32: Callable[[str], bool] | None = None,
++    default_dtype: torch.dtype | None = None,
++) -> dict[str, torch.Tensor]:
++    """Non-destructively merge LoRA adapters present in ``state_dict`` into their base weights.
++
++    Works on both full state dicts and per-layer slices (modules absent from ``state_dict`` are
++    skipped). Pops all ``*lora_A`` / ``*lora_B`` keys and replaces base weights with freshly
++    allocated tensors so live trainer weights, adapters, and optimizer states are never mutated.
++    """
++    from prime_rl.utils.weights import resolve_wire_dtype
++
++    for prefix, module in iter_lora_modules(model):
++        out_dtype = (
++            None
++            if default_dtype is None
++            else resolve_wire_dtype(keep_in_fp32, f"{prefix}.weight", default_dtype)
++        )
++        module.merge_into_state_dict(state_dict, prefix, out_dtype=out_dtype)
++
++    leftover = [key for key in state_dict if is_lora_key(key) or ".base_layer." in key]
++    if leftover:
++        raise RuntimeError(f"Unmerged LoRA keys remain in state dict: {leftover[:5]}")
++    return state_dict
++
++
++@torch.no_grad()
++def build_merged_hf_state_dict(
++    model: nn.Module,
++    *,
++    dtype: torch.dtype | None = None,
++) -> dict[str, torch.Tensor]:
++    """Build a merged HF-format state dict from ``model`` without mutating live weights.
++
++    Supports both unsharded CPU/GPU models and DTensor-sharded models. When ``dtype`` is set
++    (e.g. ``torch.bfloat16``), floating-point tensors are cast to ``dtype`` unless the model
++    declares them FP32 via ``keep_in_fp32_for_weight_transfer``.
++    """
++    from torch.distributed.tensor import DTensor
++
++    from prime_rl.utils.weights import convert_state_dict_to_hf, resolve_wire_dtype
++
++    keep_in_fp32 = getattr(model, "keep_in_fp32_for_weight_transfer", None)
++    state_dict: dict[str, torch.Tensor] = {}
++    for key, value in model.state_dict().items():
++        if isinstance(value, DTensor):
++            if dtype is not None and value.is_floating_point():
++                target = torch.float32 if is_lora_key(key) else resolve_wire_dtype(keep_in_fp32, key, dtype)
++                value = value.to(target).full_tensor()
++            else:
++                value = value.full_tensor()
++        else:
++            value = value.detach()
++        state_dict[key] = value
++
++    if has_lora_layers(model):
++        merge_lora_into_state_dict(model, state_dict, keep_in_fp32=keep_in_fp32, default_dtype=dtype)
++
++    if dtype is not None:
++        for key, value in list(state_dict.items()):
++            if value.is_floating_point():
++                target = resolve_wire_dtype(keep_in_fp32, key, dtype)
++                state_dict[key] = value.to(target)
++
++    return convert_state_dict_to_hf(model, state_dict)
++
++
++def collect_lora_checkpoint_metadata(model: nn.Module) -> dict[str, Any]:
++    """Introspect LoRA modules on ``model`` into JSON-serializable checkpoint metadata."""
++    modules_meta: dict[str, dict[str, Any]] = {}
++    target_modules: set[str] = set()
++    first_rank: int | None = None
++    first_alpha: float | None = None
++    first_dropout: float = 0.0
++    for prefix, module in iter_lora_modules(model):
++        if first_rank is None:
++            first_rank = module.rank
++            first_alpha = module.alpha
++            first_dropout = getattr(module.lora_dropout, "p", 0.0)
++        target_modules.add(prefix.split(".")[-1])
++        modules_meta[prefix] = {
++            "type": type(module).__name__,
++            "rank": module.rank,
++            "alpha": module.alpha,
++            "scaling": module.scaling,
++        }
++    return {
++        "lora_only": True,
++        "base_model_name_or_path": getattr(getattr(model, "config", None), "_name_or_path", ""),
++        "rank": first_rank,
++        "alpha": first_alpha,
++        "dropout": first_dropout,
++        "target_modules": sorted(target_modules),
++        "modules": modules_meta,
++    }
+ 
+ 
+ def _has_regex_metacharacters(pattern: str) -> bool:
+diff --git a/src/prime_rl/trainer/models/layers/lora/base.py b/src/prime_rl/trainer/models/layers/lora/base.py
+--- a/src/prime_rl/trainer/models/layers/lora/base.py	2026-11-24 00:31:10.000000000 -0500
++++ b/src/prime_rl/trainer/models/layers/lora/base.py	2026-11-28 08:45:17.000000000 -0500
+@@ -50,6 +50,23 @@
+         """Adapter tensors in the vLLM/PEFT layout, keyed relative to this module."""
+         ...
+ 
++    @abstractmethod
++    def merge_into_state_dict(
++        self,
++        state_dict: dict[str, torch.Tensor],
++        prefix: str,
++        *,
++        out_dtype: torch.dtype | None = None,
++    ) -> None:
++        """Non-destructively merge this module's LoRA delta into ``state_dict`` under ``prefix``.
++
++        Pops this module's ``*lora_A`` / ``*lora_B`` keys from ``state_dict`` and replaces the base
++        weight entries with newly allocated merged tensors ``W_base + (alpha / rank) * (B @ A)``.
++        Never mutates live module parameters or input tensors in place. No-op if the base weight
++        entries are not present in ``state_dict`` (e.g. when broadcasting a different layer).
++        """
++        ...
++
+     def extra_repr(self) -> str:
+         return f"rank={self.rank}, alpha={self.alpha}"
+ 
+diff --git a/src/prime_rl/trainer/models/layers/lora/experts.py b/src/prime_rl/trainer/models/layers/lora/experts.py
+--- a/src/prime_rl/trainer/models/layers/lora/experts.py	2026-11-24 00:31:10.000000000 -0500
++++ b/src/prime_rl/trainer/models/layers/lora/experts.py	2026-11-28 08:45:38.000000000 -0500
+@@ -17,7 +17,19 @@
+ 
+ def _grouped_mm(x: torch.Tensor, weight: torch.Tensor, offsets: torch.Tensor) -> torch.Tensor:
+     """x [tokens, in] @ weight [experts, out, in] per expert group."""
+-    return torch._grouped_mm(x.bfloat16(), _to_local(weight).bfloat16().transpose(-2, -1), offs=offsets)
++    w = _to_local(weight)
++    if x.is_cuda:
++        return torch._grouped_mm(x.bfloat16(), w.bfloat16().transpose(-2, -1), offs=offsets)
++    # Exact per-expert matmul fallback for CPU execution/testing (preserves x.dtype).
++    w = w.to(x.dtype)
++    outputs = []
++    start = 0
++    for expert, end in enumerate(offsets.tolist()):
++        outputs.append(x[start:end] @ w[expert].T)
++        start = end
++    if start < x.shape[0]:
++        outputs.append(x.new_zeros(x.shape[0] - start, w.shape[1]))
++    return torch.cat(outputs, dim=0)
+ 
+ 
+ def _check_grouped_mm_dims(*dims: int) -> None:
+@@ -56,6 +68,34 @@
+             for name, weight in weights.items()
+         }
+ 
++    def merge_into_state_dict(
++        self,
++        state_dict: dict[str, torch.Tensor],
++        prefix: str,
++        *,
++        out_dtype: torch.dtype | None = None,
++    ) -> None:
++        for proj in self.projections:
++            weight_key = f"{prefix}.{proj}"
++            a_key = f"{prefix}.{proj}_lora_A"
++            b_key = f"{prefix}.{proj}_lora_B"
++            if weight_key not in state_dict:
++                state_dict.pop(a_key, None)
++                state_dict.pop(b_key, None)
++                continue
++            if a_key not in state_dict or b_key not in state_dict:
++                raise KeyError(f"Missing LoRA parameters for {weight_key!r}: expected {a_key!r} and {b_key!r}")
++            base = state_dict[weight_key]
++            lora_a = state_dict.pop(a_key)
++            lora_b = state_dict.pop(b_key)
++            target_dtype = base.dtype if out_dtype is None else out_dtype
++            compute_dtype = torch.promote_types(base.dtype, torch.float32)
++            delta = torch.bmm(lora_b.to(compute_dtype), lora_a.to(compute_dtype))
++            delta.mul_(self.scaling)
++            delta.add_(base)
++            state_dict[weight_key] = delta.to(target_dtype)
++            del delta
++
+     def _project(self, proj: str, x: torch.Tensor, lora_x: torch.Tensor, offsets: torch.Tensor) -> torch.Tensor:
+         base = _grouped_mm(x, getattr(self.base_layer, proj), offsets)
+         lora = _grouped_mm(
+@@ -113,6 +153,57 @@
+             "lora_B.weight": flat_b(_full(self.down_lora_B)),
+         }
+ 
++    def merge_into_state_dict(
++        self,
++        state_dict: dict[str, torch.Tensor],
++        prefix: str,
++        *,
++        out_dtype: torch.dtype | None = None,
++    ) -> None:
++        gate_key = f"{prefix}.gate_proj"
++        up_key = f"{prefix}.up_proj"
++        down_key = f"{prefix}.down_proj"
++        gu_a_key, gu_b_key = f"{prefix}.gate_up_lora_A", f"{prefix}.gate_up_lora_B"
++        d_a_key, d_b_key = f"{prefix}.down_lora_A", f"{prefix}.down_lora_B"
++
++        if gate_key in state_dict or up_key in state_dict:
++            if gate_key not in state_dict or up_key not in state_dict:
++                raise KeyError(f"Expected both {gate_key!r} and {up_key!r} in state_dict for {prefix!r}")
++            if gu_a_key not in state_dict or gu_b_key not in state_dict:
++                raise KeyError(f"Missing LoRA parameters for {prefix!r}: expected {gu_a_key!r} and {gu_b_key!r}")
++            gate_base = state_dict[gate_key]
++            up_base = state_dict[up_key]
++            gu_a = state_dict.pop(gu_a_key)
++            gu_b = state_dict.pop(gu_b_key)
++            compute_dtype = torch.promote_types(gate_base.dtype, torch.float32)
++            delta_gu = torch.bmm(gu_b.to(compute_dtype), gu_a.to(compute_dtype))
++            delta_gu.mul_(self.scaling)
++            gate_dtype = gate_base.dtype if out_dtype is None else out_dtype
++            up_dtype = up_base.dtype if out_dtype is None else out_dtype
++            state_dict[gate_key] = (delta_gu[:, 0::2, :] + gate_base).to(gate_dtype)
++            state_dict[up_key] = (delta_gu[:, 1::2, :] + up_base).to(up_dtype)
++            del delta_gu
++        else:
++            state_dict.pop(gu_a_key, None)
++            state_dict.pop(gu_b_key, None)
++
++        if down_key in state_dict:
++            if d_a_key not in state_dict or d_b_key not in state_dict:
++                raise KeyError(f"Missing LoRA parameters for {down_key!r}: expected {d_a_key!r} and {d_b_key!r}")
++            down_base = state_dict[down_key]
++            d_a = state_dict.pop(d_a_key)
++            d_b = state_dict.pop(d_b_key)
++            compute_dtype = torch.promote_types(down_base.dtype, torch.float32)
++            delta_d = torch.bmm(d_b.to(compute_dtype), d_a.to(compute_dtype))
++            delta_d.mul_(self.scaling)
++            delta_d.add_(down_base)
++            down_dtype = down_base.dtype if out_dtype is None else out_dtype
++            state_dict[down_key] = delta_d.to(down_dtype)
++            del delta_d
++        else:
++            state_dict.pop(d_a_key, None)
++            state_dict.pop(d_b_key, None)
++
+     def forward(self, x: torch.Tensor, num_tokens_per_expert: torch.Tensor) -> torch.Tensor:
+         base = self.base_layer
+         offsets = torch.cumsum(num_tokens_per_expert, dim=0, dtype=torch.int32)
+diff --git a/src/prime_rl/trainer/models/layers/lora/linear.py b/src/prime_rl/trainer/models/layers/lora/linear.py
+--- a/src/prime_rl/trainer/models/layers/lora/linear.py	2026-11-24 00:31:10.000000000 -0500
++++ b/src/prime_rl/trainer/models/layers/lora/linear.py	2026-11-28 08:45:18.000000000 -0500
+@@ -16,6 +16,32 @@
+     def adapter_state_dict(self) -> dict[str, torch.Tensor]:
+         return {"lora_A.weight": self.lora_A.detach(), "lora_B.weight": self.lora_B.detach()}
+ 
++    def merge_into_state_dict(
++        self,
++        state_dict: dict[str, torch.Tensor],
++        prefix: str,
++        *,
++        out_dtype: torch.dtype | None = None,
++    ) -> None:
++        weight_key = f"{prefix}.weight"
++        a_key = f"{prefix}.lora_A"
++        b_key = f"{prefix}.lora_B"
++        if weight_key not in state_dict:
++            state_dict.pop(a_key, None)
++            state_dict.pop(b_key, None)
++            return
++        if a_key not in state_dict or b_key not in state_dict:
++            raise KeyError(f"Missing LoRA parameters for {prefix!r}: expected {a_key!r} and {b_key!r}")
++        base = state_dict[weight_key]
++        lora_a = state_dict.pop(a_key)
++        lora_b = state_dict.pop(b_key)
++        target_dtype = base.dtype if out_dtype is None else out_dtype
++        compute_dtype = torch.promote_types(base.dtype, torch.float32)
++        delta = torch.matmul(lora_b.to(compute_dtype), lora_a.to(compute_dtype))
++        delta.mul_(self.scaling)
++        delta.add_(base)
++        state_dict[weight_key] = delta.to(target_dtype)
++
+     def forward(self, x: torch.Tensor) -> torch.Tensor:
+         x2d = x.view(-1, x.shape[-1])
+         base_out = self.base_layer(x2d)
+diff --git a/src/prime_rl/trainer/rl/train.py b/src/prime_rl/trainer/rl/train.py
+--- a/src/prime_rl/trainer/rl/train.py	2026-11-24 00:31:10.000000000 -0500
++++ b/src/prime_rl/trainer/rl/train.py	2026-11-28 08:49:03.000000000 -0500
+@@ -18,7 +18,13 @@
+ import torch
+ import torch.distributed as dist
+ from torch.profiler import profile, ProfilerActivity, record_function
+-from prime_rl.trainer.ckpt import Progress, ckpt_output_dir, setup_ckpt_manager, setup_model_files
++from prime_rl.trainer.ckpt import (
++    Progress,
++    ckpt_output_dir,
++    is_lora_only_checkpoint,
++    setup_ckpt_manager,
++    setup_model_files,
++)
+ from prime_rl.trainer.optim import setup_optimizer
+ from prime_rl.trainer.scheduler import setup_scheduler
+ from prime_rl.configs.trainer import TrainerConfig
+@@ -210,13 +216,30 @@
+         if processor is None:
+             raise ValueError("Multimodal training requires a model image processor")
+     model_files = setup_model_files(config.model, tokenizer, processor)
+-    ckpt_manager = setup_ckpt_manager(config.output_dir, config.ckpt, model_files, resume=config.resume)
++    ckpt_manager = setup_ckpt_manager(
++        config.output_dir,
++        config.ckpt,
++        model_files,
++        resume=config.resume,
++        save_only_adapter=config.model.lora.save_only_adapter if config.model.lora is not None else True,
++    )
+ 
+     # Initialize the model
+     logger.info(f"Initializing model ({config.model})")
+     t0 = time.perf_counter()
+     from_checkpoint = config.model.init.type == "pretrained" and is_checkpoint_step_dir(config.model.name)
+-    loading_from_ckpt_later = checkpoint_step is not None or from_checkpoint
++    if from_checkpoint and is_lora_only_checkpoint(Path(config.model.name) / "trainer"):
++        raise ValueError(
++            f"model.name={config.model.name!r} is a LoRA-only checkpoint with no base weights. "
++            "Pass the base model in model.name with resume.dir, or merge it first with tools/merge_lora_to_bf16.py."
++        )
++    resume_ckpt_path = (
++        (config.resume.dir / "trainer")
++        if (config.resume is not None and config.resume.dir is not None)
++        else (ckpt_manager.get_ckpt_path(checkpoint_step) if checkpoint_step is not None else None)
++    )
++    resuming_lora_only = resume_ckpt_path is not None and is_lora_only_checkpoint(resume_ckpt_path)
++    loading_from_ckpt_later = (checkpoint_step is not None and not resuming_lora_only) or from_checkpoint
+     model = setup_model(config.model, parallel_dims, loading_from_ckpt_later)
+     logger.debug(f"Initialized model in {format_time(time.perf_counter() - t0)}")
+ 
+diff --git a/src/prime_rl/trainer/rl/warmup.py b/src/prime_rl/trainer/rl/warmup.py
+--- a/src/prime_rl/trainer/rl/warmup.py	2026-11-24 00:31:10.000000000 -0500
++++ b/src/prime_rl/trainer/rl/warmup.py	2026-11-28 08:44:53.000000000 -0500
+@@ -42,12 +42,16 @@
+ 
+ 
+ def warmup_routed_experts(model: nn.Module, num_tokens: int, generator: torch.Generator) -> Tensor | None:
+-    """Distinct random experts per token and layer, in the layout inference returns for router replay."""
++    """Distinct random experts per token and layer visit, in the layout inference returns for router replay."""
+     routers = [moe.router for moe in iter_moe_blocks(model)]
+     if not routers:
+         return None
+     num_experts = min(router.num_experts for router in routers)
+-    num_layers = len(get_language_model(model).layers)
++    language_model = get_language_model(model)
++    num_visits = getattr(getattr(language_model, "config", None), "num_layer_visits", None)
++    if num_visits is None:
++        num_visits = getattr(getattr(model, "config", None), "num_layer_visits", None)
++    num_layers = num_visits if num_visits is not None else len(language_model.layers)
+     first = torch.randint(0, num_experts, (1, num_tokens, num_layers, 1), generator=generator, dtype=torch.int32)
+     return (first + torch.arange(routers[0].top_k, dtype=torch.int32)) % num_experts
+ 
+diff --git a/src/prime_rl/trainer/train.py b/src/prime_rl/trainer/train.py
+--- a/src/prime_rl/trainer/train.py	2026-11-24 00:31:10.000000000 -0500
++++ b/src/prime_rl/trainer/train.py	2026-11-28 08:49:05.000000000 -0500
+@@ -12,7 +12,13 @@
+ from prime_rl.utils.act_offloading import maybe_activation_offloading
+ import torch
+ from torch.profiler import profile, ProfilerActivity
+-from prime_rl.trainer.ckpt import Progress, ckpt_output_dir, setup_ckpt_manager, setup_model_files
++from prime_rl.trainer.ckpt import (
++    Progress,
++    ckpt_output_dir,
++    is_lora_only_checkpoint,
++    setup_ckpt_manager,
++    setup_model_files,
++)
+ from prime_rl.utils.pathing import get_ckpt_dir, get_step_path, is_checkpoint_step_dir, resolve_latest_ckpt_step
+ from prime_rl.configs.pretrain import PretrainConfig
+ from prime_rl.configs.sft import SFTConfig
+@@ -155,12 +161,29 @@
+     # Set up checkpoint manager
+     logger.info(f"Initializing checkpoint manager ({config.ckpt})")
+     model_files = setup_model_files(config.model, tokenizer, processor)
+-    ckpt_manager = setup_ckpt_manager(config.run_dir, config.ckpt, model_files, resume=config.resume)
++    ckpt_manager = setup_ckpt_manager(
++        config.run_dir,
++        config.ckpt,
++        model_files,
++        resume=config.resume,
++        save_only_adapter=config.model.lora.save_only_adapter if config.model.lora is not None else True,
++    )
+ 
+     # Initialize the model
+     logger.info(f"Initializing model ({config.model})")
+     from_checkpoint = config.model.init.type == "pretrained" and is_checkpoint_step_dir(config.model.name)
+-    loading_from_ckpt_later = checkpoint_step is not None or from_checkpoint
++    if from_checkpoint and is_lora_only_checkpoint(Path(config.model.name) / "trainer"):
++        raise ValueError(
++            f"model.name={config.model.name!r} is a LoRA-only checkpoint with no base weights. "
++            "Pass the base model in model.name with resume.dir, or merge it first with tools/merge_lora_to_bf16.py."
++        )
++    resume_ckpt_path = (
++        (config.resume.dir / "trainer")
++        if (config.resume is not None and config.resume.dir is not None)
++        else (ckpt_manager.get_ckpt_path(checkpoint_step) if checkpoint_step is not None else None)
++    )
++    resuming_lora_only = resume_ckpt_path is not None and is_lora_only_checkpoint(resume_ckpt_path)
++    loading_from_ckpt_later = (checkpoint_step is not None and not resuming_lora_only) or from_checkpoint
+     model = setup_model(config.model, parallel_dims, loading_from_ckpt_later)
+ 
+     if parallel_dims.cp_enabled:
+diff --git a/src/prime_rl/transports/weights/__init__.py b/src/prime_rl/transports/weights/__init__.py
+--- a/src/prime_rl/transports/weights/__init__.py	2026-11-24 00:31:10.000000000 -0500
++++ b/src/prime_rl/transports/weights/__init__.py	2026-11-28 08:47:50.000000000 -0500
+@@ -34,7 +34,7 @@
+     model_name: str | None = None,
+ ) -> WeightSender:
+     if config.type == "nccl":
+-        return NCCLWeightSender(output_dir, config, torch.cuda.current_device())
++        return NCCLWeightSender(output_dir, config, torch.cuda.current_device(), lora_config)
+     elif config.type == "filesystem":
+         return FileSystemWeightSender(output_dir, config, lora_config)
+     elif config.type == "nixl":
+diff --git a/src/prime_rl/transports/weights/filesystem.py b/src/prime_rl/transports/weights/filesystem.py
+--- a/src/prime_rl/transports/weights/filesystem.py	2026-11-24 00:31:10.000000000 -0500
++++ b/src/prime_rl/transports/weights/filesystem.py	2026-11-28 08:47:49.000000000 -0500
+@@ -40,7 +40,7 @@
+         self.logger.debug("Initialized filesystem weight broadcast")
+ 
+     def _broadcast(self, model: nn.Module, step: int, step_dir: Path) -> None:
+-        if self.lora_config is not None:
++        if self.lora_config is not None and not self.lora_config.merge_on_broadcast:
+             # All ranks must participate in DTensor gathering, but only master saves
+             state_dict = get_lora_state().adapter_state_dict()
+             for key, value in state_dict.items():
+@@ -59,7 +59,8 @@
+                     dropout=self.lora_config.dropout,
+                 )
+         else:
+-            state_dict = gather_weights_parallel(model)
++            merge_lora = self.lora_config is not None and self.lora_config.merge_on_broadcast
++            state_dict = gather_weights_parallel(model, merge_lora=merge_lora)
+             state_dict = convert_state_dict_to_hf(model, state_dict)
+             self.logger.debug(f"Saving weights to {step_dir}")
+             save_state_dict_parallel(state_dict, step_dir)
+diff --git a/src/prime_rl/transports/weights/nccl.py b/src/prime_rl/transports/weights/nccl.py
+--- a/src/prime_rl/transports/weights/nccl.py	2026-11-24 00:31:10.000000000 -0500
++++ b/src/prime_rl/transports/weights/nccl.py	2026-12-01 10:52:15.000000000 -0500
+@@ -10,6 +10,8 @@
+ from vllm.distributed.device_communicators.pynccl import PyNcclCommunicator
+ 
+ from prime_rl.configs.shared import NCCLWeightBroadcastConfig
++from prime_rl.configs.trainer import LoRAConfig
++from prime_rl.trainer.lora import has_lora_layers, is_lora_key, merge_lora_into_state_dict
+ from prime_rl.trainer.models import PreTrainedModelPrimeRL
+ from prime_rl.trainer.utils import get_world
+ from prime_rl.trainer.vlm import get_layer_prefix
+@@ -132,17 +134,24 @@
+     state_dict: dict[str, Tensor],
+     keep_in_fp32: Callable[[str], bool] | None,
+     default_dtype: torch.dtype,
++    *,
++    keep_lora_in_fp32: bool = False,
+ ) -> dict[str, Tensor]:
+     """Replace every sharded tensor with its full tensor, at the dtype it goes on the wire in.
+ 
+     Only DTensors are touched, since only they need gathering. A buffer is never sharded, so it
+     goes on the wire in whatever dtype it already holds and its fp32 declaration, if it has one,
+-    is never consulted. TODO: NIXL transport does not use this function; unify logic.
++    is never consulted. When ``keep_lora_in_fp32=True``, LoRA adapter DTensors are gathered in
++    fp32 so the subsequent merge computes ``B @ A`` without bf16 truncation loss.
++    TODO: NIXL transport does not use this function; unify logic.
+     """
+     for key, value in list(state_dict.items()):
+         if isinstance(value, DTensor):
+             # only gather after the downcast as it will be faster
+-            target_dtype = resolve_wire_dtype(keep_in_fp32, key, default_dtype)
++            if keep_lora_in_fp32 and is_lora_key(key) and value.is_floating_point():
++                target_dtype = torch.float32
++            else:
++                target_dtype = resolve_wire_dtype(keep_in_fp32, key, default_dtype)
+             state_dict[key] = value.to(target_dtype).full_tensor()
+     return state_dict
+ 
+@@ -163,6 +172,39 @@
+     return revert_weight_conversion(model, layer_state_dict)
+ 
+ 
++@torch.no_grad()
++def prepare_layer_state_dict_for_nccl(
++    model: nn.Module,
++    layer_state_dict: dict[str, Tensor],
++    layer_id: int,
++    *,
++    keep_in_fp32: Callable[[str], bool] | None = None,
++    default_dtype: torch.dtype = torch.bfloat16,
++    merge_lora: bool = False,
++    cast_non_dtensors: bool = False,
++) -> dict[str, Tensor]:
++    """Gather DTensors, optionally merge LoRA adapters non-destructively, and convert one layer to HF layout."""
++    layer_state_dict = resolve_dtensors(
++        layer_state_dict,
++        keep_in_fp32,
++        default_dtype,
++        keep_lora_in_fp32=merge_lora,
++    )
++    if merge_lora:
++        merge_lora_into_state_dict(
++            model,
++            layer_state_dict,
++            keep_in_fp32=keep_in_fp32,
++            default_dtype=default_dtype if (cast_non_dtensors or any(isinstance(p, DTensor) for p in model.parameters())) else None,
++        )
++    if cast_non_dtensors:
++        for key, value in list(layer_state_dict.items()):
++            if value.is_floating_point():
++                target_dtype = resolve_wire_dtype(keep_in_fp32, key, default_dtype)
++                layer_state_dict[key] = value.to(target_dtype)
++    return preprocess_layer_checkpoint(model, layer_state_dict, layer_id)
++
++
+ class NCCLBroadcaster:
+     def __init__(
+         self,
+@@ -172,10 +214,13 @@
+         world_size: int,
+         device: int | str | torch.device,
+         timeout: int,
++        *,
++        merge_lora: bool = False,
+     ):
+         self.logger = get_logger()
+         self.world = get_world()
+         self.dtype = torch.bfloat16
++        self.merge_lora = merge_lora
+ 
+         if self.world.is_master:
+             disable_nccl_p2p_if_unavailable()
+@@ -188,6 +233,12 @@
+     @torch.no_grad()
+     def send(self, model: nn.Module) -> None:
+         """Broadcast the state dict of a model into the inference pool using NCCL."""
++        model_has_lora = has_lora_layers(model)
++        if model_has_lora and not self.merge_lora:
++            raise ValueError(
++                "NCCLBroadcaster received a LoRA-wrapped model without merge_lora=True "
++                "(set trainer.model.lora.merge_on_broadcast = true)."
++            )
+         state_dict = model.state_dict()
+         layer_prefix = get_layer_prefix(model)
+         num_layers = get_max_layer_num(state_dict, layer_prefix)
+@@ -201,10 +252,26 @@
+         keep_in_fp32 = getattr(model, "keep_in_fp32_for_weight_transfer", None)
+         for layer_id, layer_state_dict in filter_state_dict_by_layers(state_dict, num_layers, layer_prefix):
+             chunked_weights = {key: layer_state_dict.pop(key) for key in chunked_ops if key in layer_state_dict}
+-            layer_state_dict = resolve_dtensors(layer_state_dict, keep_in_fp32, self.dtype)
+-            layer_state_dict = preprocess_layer_checkpoint(model, layer_state_dict, layer_id)
++            should_merge_lora = self.merge_lora and model_has_lora
+             if self.world.is_master:
++                layer_state_dict = prepare_layer_state_dict_for_nccl(
++                    model,
++                    layer_state_dict,
++                    layer_id,
++                    keep_in_fp32=keep_in_fp32,
++                    default_dtype=self.dtype,
++                    merge_lora=should_merge_lora,
++                )
+                 broadcast_state_dict(layer_state_dict, self.communicator)
++            else:
++                # Non-master ranks must still participate in FSDP2/DTensor all-gather collectives,
++                # but skip redundant FP32 LoRA bmm merges and HF w13 interleaving allocations.
++                resolve_dtensors(
++                    layer_state_dict,
++                    keep_in_fp32,
++                    self.dtype,
++                    keep_lora_in_fp32=should_merge_lora,
++                )
+             del layer_state_dict
+             for key, value in chunked_weights.items():
+                 op = chunked_ops[key]
+@@ -225,6 +292,7 @@
+         output_dir: Path,
+         config: NCCLWeightBroadcastConfig,
+         device: int | str | torch.device,
++        lora_config: LoRAConfig | None = None,
+     ):
+         super().__init__(output_dir, config.timeout)
+         self.nccl_broadcast_sender = NCCLBroadcaster(
+@@ -234,6 +302,7 @@
+             config.inference_world_size + 1,
+             device,
+             config.timeout,
++            merge_lora=bool(lora_config is not None and lora_config.merge_on_broadcast),
+         )
+ 
+     @torch.no_grad()
+diff --git a/src/prime_rl/utils/weights.py b/src/prime_rl/utils/weights.py
+--- a/src/prime_rl/utils/weights.py	2026-11-24 00:31:10.000000000 -0500
++++ b/src/prime_rl/utils/weights.py	2026-11-28 08:47:19.000000000 -0500
+@@ -125,9 +125,17 @@
+     resolves to ``model.layers.0.self_attn.q_proj.weight`` — the name the tensor
+     has in the HF checkpoint.
+     """
+-    fqns = get_fqns(model, key)
+-    assert len(fqns) == 1
+-    return next(iter(fqns))
++    try:
++        fqns = get_fqns(model, key)
++    except (AttributeError, KeyError, ValueError):
++        fqns = set()
++    if len(fqns) == 1:
++        return next(iter(fqns))
++    if len(fqns) > 1:
++        raise AssertionError(f"Expected a single FQN for {key!r}, got {fqns}")
++    # LoRAModule._post_state_dict_hook strips `.base_layer.` from state_dict keys before
++    # returning them, so `_get_fqns` may not match the stripped path on live LoRA modules.
++    return ".".join(part for part in key.split(".") if part not in ("_checkpoint_wrapped_module", "_orig_mod"))
+ 
+ 
+ _LAYER_RE = re.compile(r"^(.*?\blayers\.\d+)\.")
+@@ -194,7 +202,12 @@
+     return {key: operations[fqn] for key, fqn in fqns.items() if fqn in operations}
+ 
+ 
+-def gather_weights_parallel(model: nn.Module, dtype: torch.dtype = torch.bfloat16) -> dict[str, Tensor]:
++def gather_weights_parallel(
++    model: nn.Module,
++    dtype: torch.dtype = torch.bfloat16,
++    *,
++    merge_lora: bool = False,
++) -> dict[str, Tensor]:
+     """Gather distributed weights cooperatively, each rank keeping a slice on CPU.
+ 
+     Every rank participates in the per-tensor all-gathers (a ``full_tensor`` call is
+@@ -209,7 +222,13 @@
+     ``fn``/``base``/``scale`` are fp32, and its loader silently casts a bf16 tensor
+     back up rather than failing, so a downcast here shows up as lost mantissa in a
+     Sinkhorn normalization rather than as an error.
++
++    When ``merge_lora=True``, LoRA adapters are gathered in fp32 alongside their base
++    weights (which ``partition_weights`` assigns to the same layer owner rank) and merged
++    non-destructively on each owner rank before returning.
+     """
++    from prime_rl.trainer.lora import has_lora_layers, is_lora_key, merge_lora_into_state_dict
++
+     keep_in_fp32 = getattr(model, "keep_in_fp32_for_weight_transfer", None)
+     world = get_world()
+     owners = partition_weights(model.state_dict(), world.world_size, dtype)
+@@ -221,15 +240,21 @@
+         for key, value in model.state_dict().items():
+             if isinstance(value, DTensor):
+                 # only gather after the downcast to dtype as it will be faster
+-                target_dtype = resolve_wire_dtype(keep_in_fp32, key, dtype)
++                if merge_lora and is_lora_key(key) and value.is_floating_point():
++                    target_dtype = torch.float32
++                else:
++                    target_dtype = resolve_wire_dtype(keep_in_fp32, key, dtype)
+                 value = cast(DTensor, value.to(target_dtype)).full_tensor()
+             if owners[key] != world.rank:
+                 continue
+             partial[resolve_fqn(model, key)] = value.to("cpu")
+         dist.barrier()
+ 
++    if merge_lora and has_lora_layers(model):
++        merge_lora_into_state_dict(model, partial, keep_in_fp32=keep_in_fp32, default_dtype=dtype)
++
+     if any(".base_layer." in key or "lora_A" in key or "lora_B" in key for key in partial.keys()):
+-        raise ValueError("gather_weights_parallel does not support LoRA state dicts")
++        raise ValueError("gather_weights_parallel does not support unmerged LoRA state dicts")
+ 
+     return partial
+ 
+diff --git a/tests/unit/test_inkling2_lora_merge_broadcast.py b/tests/unit/test_inkling2_lora_merge_broadcast.py
+--- a/tests/unit/test_inkling2_lora_merge_broadcast.py	1969-12-31 19:00:00.000000000 -0500
++++ b/tests/unit/test_inkling2_lora_merge_broadcast.py	2026-12-02 00:49:58.000000000 -0500
+@@ -0,0 +1,1118 @@
++"""Rigorous CPU unit tests for Inkling-2-Mini LoRA merge-on-NCCL-broadcast, 48-visit warmup,
++LoRA-only DCP checkpointing + offline HF merge export, and FHIR v1 Inkling-2-Mini RL configs.
++"""
++
++from __future__ import annotations
++
++import copy
++import json
++import sys
++from pathlib import Path
++from types import SimpleNamespace
++
++import pytest
++import torch
++import torch.distributed as dist
++import torch.nn.functional as F
++from pydantic import ValidationError
++from pydantic_config import ConfigFileError
++from safetensors.torch import load_file, save_file
++from tokenizers import Tokenizer
++from tokenizers.models import WordLevel
++from transformers import PreTrainedTokenizerFast
++
++from prime_rl.configs.rl import RLConfig
++from prime_rl.configs.trainer import CheckpointConfig, LoRAConfig, TrainerConfig
++from prime_rl.trainer.ckpt import (
++    LORA_CHECKPOINT_METADATA_FILE,
++    CheckpointManager,
++    ModelFiles,
++    Progress,
++    is_lora_only_checkpoint,
++)
++from prime_rl.trainer.lora import (
++    apply_lora_to_model,
++    build_merged_hf_state_dict,
++    has_lora_layers,
++    is_lora_key,
++    merge_lora_into_state_dict,
++)
++from prime_rl.trainer.models import AutoModelForCausalLMPrimeRL
++from prime_rl.trainer.models.inkling2 import (
++    Inkling2Config,
++    Inkling2LoopConfig,
++    Inkling2LoopForCausalLM,
++    modeling_inkling2,
++)
++from prime_rl.trainer.models.layers.lm_head import inject_prime_lm_head
++from prime_rl.trainer.models.layers.lora import LoRAGroupedExperts, LoRALinear
++from prime_rl.trainer.models.layers.moe import TokenChoiceTopKRouter
++from prime_rl.trainer.rl.warmup import synthetic_micro_batch, warmup_routed_experts
++from prime_rl.trainer.utils import get_dcp_group
++from prime_rl.trainer.vlm import get_layer_prefix
++from prime_rl.transports.weights.nccl import (
++    NCCLBroadcaster,
++    filter_state_dict_by_layers,
++    get_max_layer_num,
++    prepare_layer_state_dict_for_nccl,
++)
++from prime_rl.utils.config import cli
++from tests.unit.train.models.test_inkling2 import ExactExpertCompute, dense_flex_attention
++
++# Tiny looped Inkling-2-Mini architecture:
++#   - 10 physical layers, n_layers_per_attn_res_block=2 (5 blocks: sliding even, global odd)
++#   - prelude: layers [0, 4) -> 4 visits
++#   - looped core: layers [4, 6) x 3 passes -> 6 visits (with Inkling2LoopController attn/k/v/mlp)
++#   - coda: layers [6, 10) -> 4 visits
++#   => num_layer_visits = 14 (10 + 2 * 2), 8 experts top-2, short-convs (static + dynamic), AttnRes!
++TINY_TEXT_CONFIG = dict(
++    vocab_size=160,
++    unpadded_vocab_size=150,
++    hidden_size=64,
++    num_hidden_layers=10,
++    num_attention_heads=4,
++    num_key_value_heads=2,
++    head_dim=16,
++    swa_num_attention_heads=4,
++    swa_num_key_value_heads=2,
++    swa_head_dim=16,
++    sliding_window_size=8,
++    local_layer_ids=[0, 2, 4, 6, 8],
++    d_rel=4,
++    rel_extent=12,
++    log_scaling_n_floor=4,
++    qk_l2_clip_threshold=8.0,
++    rel_l2_clip_threshold=4.0,
++    n_layers_per_attn_res_block=2,
++    n_routed_experts=8,
++    num_experts_per_tok=2,
++    intermediate_size=32,
++)
++TINY_LOOP_CONFIG = dict(core_start=4, core_end=6, num_passes=3, gate_rank=8)
++TINY_NUM_VISITS = 14
++
++INKLING_LORA_TARGETS = ["q_proj", "k_proj", "v_proj", "o_proj", "experts"]
++
++
++@pytest.fixture(autouse=True)
++def _patch_cpu_flex_attention(monkeypatch):
++    """FlexAttention has no CPU backward; use exact dense attention on CPU."""
++    monkeypatch.setattr(modeling_inkling2, "flex_attention", dense_flex_attention)
++
++
++def _make_tiny_config(*, looped: bool = True) -> Inkling2Config | Inkling2LoopConfig:
++    if looped:
++        return Inkling2LoopConfig(text_config=TINY_TEXT_CONFIG | {"loop_config": TINY_LOOP_CONFIG})
++    return Inkling2Config(text_config=TINY_TEXT_CONFIG)
++
++
++def _build_seeded_inkling2(
++    *,
++    looped: bool = True,
++    dtype: torch.dtype = torch.float32,
++    seed: int = 123,
++) -> Inkling2LoopForCausalLM:
++    config = _make_tiny_config(looped=looped)
++    model = AutoModelForCausalLMPrimeRL.from_config(config, dtype=dtype)
++    inject_prime_lm_head(model, chunk_size=None)
++    gen = torch.Generator().manual_seed(seed)
++    with torch.no_grad():
++        for name, tensor in model.state_dict().items():
++            if name.endswith(("tokens_per_expert", "routing_confidence_sum")):
++                tensor.zero_()
++                continue
++            noise = torch.randn(tensor.shape, generator=gen, dtype=torch.float32)
++            if "norm.weight" in name or name.endswith("l2_clip.scale"):
++                tensor.copy_((1.0 + 0.05 * noise.abs()).to(tensor.dtype))
++            elif "attn_res." in name or "middle_cycle" in name:
++                # converting_inkling2.py casts attn_res/middle_cycle queries to bf16 on hf_to_prime
++                # (matching FSDP storage dtype) and upcasts back to fp32 on prime_to_hf.
++                tensor.copy_((0.05 * noise).to(torch.bfloat16).to(tensor.dtype))
++            elif name.endswith("embed_tokens.weight"):
++                tensor.copy_((0.05 * noise).to(tensor.dtype))
++            else:
++                # Realistic Inkling-2 initializer_range (~0.02-0.04) so hidden states stay O(1)
++                # across all 14 looped layer visits rather than exploding bf16 ULPs to ~0.5.
++                tensor.copy_((0.03 * noise).to(tensor.dtype))
++    for layer in model.model.layers:
++        layer.mlp.experts.set_compute(ExactExpertCompute())
++    return model
++
++
++def _forward_logits_and_routes(
++    model: Inkling2LoopForCausalLM,
++    input_ids: torch.Tensor,
++    seq_lens: list[int],
++    routed_experts: torch.Tensor | None = None,
++) -> tuple[torch.Tensor, torch.Tensor]:
++    routes: list[torch.Tensor] = []
++    hooks = [
++        module.register_forward_hook(lambda _mod, _args, output: routes.append(output[1].detach()))
++        for module in model.modules()
++        if isinstance(module, TokenChoiceTopKRouter)
++    ]
++    position_ids = torch.cat([torch.arange(n) for n in seq_lens]).unsqueeze(0)
++    try:
++        out = model(
++            input_ids=input_ids,
++            position_ids=position_ids,
++            seq_lens=torch.tensor(seq_lens, dtype=torch.long),
++            routed_experts=routed_experts,
++        )
++    finally:
++        for hook in hooks:
++            hook.remove()
++    return out["logits"], torch.stack(routes, dim=1).unsqueeze(0)
++
++
++def _snapshot_bytes(model: torch.nn.Module) -> dict[str, torch.Tensor]:
++    return {
++        name: param.detach().contiguous().view(-1).view(torch.uint8).clone()
++        for name, param in model.named_parameters()
++    }
++
++
++def _train_two_adamw_steps(
++    model: Inkling2LoopForCausalLM,
++    input_ids: torch.Tensor,
++    seq_lens: list[int],
++    *,
++    lr: float = 5e-2,
++) -> tuple[torch.optim.AdamW, list[float]]:
++    trainable = [p for p in model.parameters() if p.requires_grad]
++    optimizer = torch.optim.AdamW(trainable, lr=lr, weight_decay=0.0)
++    losses: list[float] = []
++    position_ids = torch.cat([torch.arange(n) for n in seq_lens]).unsqueeze(0)
++    seq_lens_t = torch.tensor(seq_lens, dtype=torch.long)
++    targets = torch.roll(input_ids, shifts=-1, dims=1)
++
++    for _ in range(2):
++        optimizer.zero_grad()
++        out = model(input_ids=input_ids, position_ids=position_ids, seq_lens=seq_lens_t)
++        logits = out["logits"].float()
++        loss = F.cross_entropy(logits.reshape(-1, logits.shape[-1]), targets.reshape(-1))
++        loss.backward()
++        grad_norms = [p.grad.detach().float().norm().item() for p in trainable if p.grad is not None]
++        assert grad_norms and max(grad_norms) > 0.0, "Expected non-zero gradients on LoRA parameters"
++        optimizer.step()
++        losses.append(float(loss.item()))
++    return optimizer, losses
++
++
++def _dir_size_bytes(path: Path) -> int:
++    return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
++
++
++# ---------------------------------------------------------------------------
++# 1. Warmup 24-vs-48 (and 14-visit synthetic) layer-visit fix
++# ---------------------------------------------------------------------------
++
++
++def test_warmup_routed_experts_uses_num_layer_visits():
++    # (a) Synthetic 14-visit looped Inkling-2-Mini (10 physical layers -> 14 visits)
++    tiny_model = _build_seeded_inkling2(looped=True, dtype=torch.float32, seed=7)
++    assert len(tiny_model.model.layers) == 10
++    assert tiny_model.config.num_layer_visits == TINY_NUM_VISITS == 14
++
++    gen = torch.Generator().manual_seed(0)
++    routed = warmup_routed_experts(tiny_model, num_tokens=16, generator=gen)
++    assert routed is not None
++    assert routed.shape == (1, 16, TINY_NUM_VISITS, 2)
++    assert int(routed.min()) >= 0 and int(routed.max()) < 8
++
++    # Must succeed in a real forward pass with router replay ON via synthetic_micro_batch!
++    fake_cfg = SimpleNamespace(
++        enable_router_replay=True,
++        loss=SimpleNamespace(type="ipo", score_centering=False, score_centering_topk=4),
++    )
++    mb = synthetic_micro_batch([7, 9], tiny_model, fake_cfg, torch.Generator().manual_seed(1))
++    assert mb["routed_experts"] is not None
++    assert mb["routed_experts"].shape == (1, 16, TINY_NUM_VISITS, 2)
++    with torch.no_grad():
++        logits, replayed_routes = _forward_logits_and_routes(
++            tiny_model, mb["input_ids"], mb["sequence_lengths"], routed_experts=mb["routed_experts"]
++        )
++    assert logits.shape == (1, 16, TINY_TEXT_CONFIG["unpadded_vocab_size"])
++    assert torch.equal(replayed_routes, mb["routed_experts"])
++
++    # (b) Real full-size Inkling-2-Mini config (24 physical layers -> 48 visits) on meta device
++    real_cfg = Inkling2LoopConfig(unpadded_vocab_size=200058)
++    with torch.device("meta"):
++        real_meta_model = Inkling2LoopForCausalLM(real_cfg)
++    assert len(real_meta_model.model.layers) == 24
++    assert real_meta_model.config.num_layer_visits == 48
++    real_routed = warmup_routed_experts(real_meta_model, num_tokens=10, generator=torch.Generator().manual_seed(2))
++    assert real_routed is not None
++    assert real_routed.shape == (1, 10, 48, 8)
++
++    # (c) Non-looped Inkling-2 (10 physical layers -> 10 visits)
++    non_looped = _build_seeded_inkling2(looped=False, dtype=torch.float32, seed=9)
++    non_looped_routed = warmup_routed_experts(non_looped, num_tokens=8, generator=torch.Generator().manual_seed(3))
++    assert non_looped_routed is not None
++    assert non_looped_routed.shape == (1, 8, 10, 2)
++
++
++# ---------------------------------------------------------------------------
++# 2. LoRA targeting, frozen Inkling2LoopController, trainable param reduction
++# ---------------------------------------------------------------------------
++
++
++def test_apply_lora_targets_and_freezes_loop_controllers():
++    model = _build_seeded_inkling2(looped=True, dtype=torch.float32, seed=11)
++    base_params = sum(p.numel() for p in model.parameters())
++
++    lora_cfg = LoRAConfig(rank=8, alpha=16.0, dropout=0.0, target_modules=INKLING_LORA_TARGETS, merge_on_broadcast=True)
++    apply_lora_to_model(model, lora_cfg)
++    assert has_lora_layers(model)
++
++    linear_lora_count = sum(1 for m in model.modules() if isinstance(m, LoRALinear))
++    expert_lora_count = sum(1 for m in model.modules() if isinstance(m, LoRAGroupedExperts))
++    assert linear_lora_count == 10 * 4  # q_proj, k_proj, v_proj, o_proj x 10 layers
++    assert expert_lora_count == 10  # mlp.experts x 10 layers
++
++    # Verify Inkling2LoopController raw params, AttnRes, routers, embeddings, norms are ALL frozen
++    controller_params = [
++        (name, param) for name, param in model.named_parameters() if ".controllers." in name
++    ]
++    assert len(controller_params) == 2 * 4 * 3  # 2 core layers x 4 controllers x (down, gain, forget)
++    assert all(not p.requires_grad for _, p in controller_params)
++
++    for name, param in model.named_parameters():
++        if is_lora_key(name):
++            assert param.requires_grad, f"LoRA param {name} should be trainable"
++        else:
++            assert not param.requires_grad, f"Non-LoRA param {name} should be frozen"
++
++    trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
++    # Full-size Inkling-2-Mini check on meta device to report exact production param ratio too
++    real_cfg = Inkling2LoopConfig(unpadded_vocab_size=200058)
++    with torch.device("meta"):
++        real_model = Inkling2LoopForCausalLM(real_cfg)
++        real_base_params = sum(p.numel() for p in real_model.parameters())
++        apply_lora_to_model(
++            real_model,
++            LoRAConfig(rank=16, alpha=32.0, target_modules=INKLING_LORA_TARGETS, merge_on_broadcast=True),
++        )
++        real_lora_params = sum(p.numel() for p in real_model.parameters() if p.requires_grad)
++
++    assert trainable_params < base_params
++    assert real_lora_params / real_base_params < 0.025  # <2.5% of full 26.5B parameters!
++    print(
++        f"\n[PARAM_REDUCTION] tiny: {trainable_params:,} / {base_params:,} "
++        f"({100 * trainable_params / base_params:.2f}%) | "
++        f"Inkling-2-Mini (r=16): {real_lora_params:,} / {real_base_params:,} "
++        f"({100 * real_lora_params / real_base_params:.3f}%, "
++        f"AdamW fp32 LoRA ckpt ~{real_lora_params * 12 / 1e6:.1f} MB vs full-FT ~{real_base_params * 16 / 1e9:.1f} GB)"
++    )
++
++
++# ---------------------------------------------------------------------------
++# 3. Merge-on-NCCL-broadcast: 2 AdamW steps -> exact logit parity, zero drift, HF schema
++# ---------------------------------------------------------------------------
++
++
++@pytest.mark.parametrize(
++    "dtype,lr,max_tol,mean_tol,min_delta",
++    [
++        (torch.float32, 1e-2, 1e-4, 1e-5, 1e-1),
++        (torch.bfloat16, 5e-4, 2e-2, 5e-3, 5e-2),
++    ],
++    ids=["fp32", "bf16"],
++)
++def test_merge_on_broadcast_logit_parity_and_zero_drift(
++    dtype: torch.dtype, lr: float, max_tol: float, mean_tol: float, min_delta: float
++):
++    torch.manual_seed(42)
++    lora_model = _build_seeded_inkling2(looped=True, dtype=dtype, seed=42)
++    base_snapshot_initial = {k: v.detach().clone() for k, v in lora_model.state_dict().items()}
++
++    lora_cfg = LoRAConfig(
++        rank=8,
++        alpha=16.0,
++        dropout=0.0,
++        target_modules=INKLING_LORA_TARGETS,
++        merge_on_broadcast=True,
++    )
++    apply_lora_to_model(lora_model, lora_cfg)
++
++    seq_lens = [7, 9]
++    input_ids = torch.randint(0, 150, (1, sum(seq_lens)), generator=torch.Generator().manual_seed(99))
++
++    # Run 2 real backward + AdamW steps so lora_B moves away from zero on both attention & MoE experts
++    _, losses = _train_two_adamw_steps(lora_model, input_ids, seq_lens, lr=lr)
++    assert all(torch.isfinite(torch.tensor(loss)) for loss in losses)
++
++    # Confirm LoRA B weights are genuinely non-zero after training
++    max_b = max(p.detach().abs().max().item() for n, p in lora_model.named_parameters() if "lora_B" in n)
++    assert max_b > 1e-4, f"Expected non-zero LoRA B updates after 2 AdamW steps, got {max_b}"
++
++    # Snapshot every trainer parameter byte-for-byte BEFORE broadcast
++    before_bytes = _snapshot_bytes(lora_model)
++
++    # (A) Full merged HF state dict (convert_to_hf path)
++    merged_hf = build_merged_hf_state_dict(lora_model, dtype=dtype)
++
++    # (B) Exact layer-by-layer NCCL broadcast preparation path
++    raw_sd = lora_model.state_dict()
++    layer_prefix = get_layer_prefix(lora_model)
++    num_layers = get_max_layer_num(raw_sd, layer_prefix)
++    keep_in_fp32 = lora_model.keep_in_fp32_for_weight_transfer
++    nccl_packets: list[tuple[int, dict[str, torch.Tensor]]] = []
++    for layer_id, layer_sd in filter_state_dict_by_layers(raw_sd, num_layers, layer_prefix):
++        packet = prepare_layer_state_dict_for_nccl(
++            lora_model,
++            layer_sd,
++            layer_id,
++            keep_in_fp32=keep_in_fp32,
++            default_dtype=dtype,
++            merge_lora=True,
++            cast_non_dtensors=True,
++        )
++        nccl_packets.append((layer_id, packet))
++
++    # Assert byte-identical trainer weights & LoRA A/B before vs after BOTH merge paths (zero in-place drift!)
++    after_bytes = _snapshot_bytes(lora_model)
++    assert before_bytes.keys() == after_bytes.keys()
++    for name in before_bytes:
++        assert torch.equal(before_bytes[name], after_bytes[name]), f"In-place drift detected in trainer param {name}"
++
++    # Assert exact converting_inkling2.py HF schema (0 missing, 0 unexpected, 0 LoRA keys)
++    plain_ref = _build_seeded_inkling2(looped=True, dtype=dtype, seed=42)
++    expected_hf_keys = set(plain_ref.convert_to_hf(dict(plain_ref.state_dict())).keys())
++    assert set(merged_hf.keys()) == expected_hf_keys
++    assert all(not is_lora_key(k) and ".base_layer." not in k for k in merged_hf)
++    assert all(k.startswith("model.llm.") for k in merged_hf)
++
++    # Verify every NCCL layer packet (layer_id >= 0) matches merged_hf bit-for-bit and has zero LoRA keys!
++    assert len(nccl_packets) == num_layers + 1
++    for layer_id, packet in nccl_packets:
++        assert all(not is_lora_key(k) and ".base_layer." not in k for k in packet)
++        if layer_id >= 0:
++            for k, v in packet.items():
++                assert k in merged_hf, f"Unexpected NCCL key {k}"
++                assert torch.equal(v.view(-1).view(torch.uint8), merged_hf[k].view(-1).view(torch.uint8)), (
++                    f"NCCL layer packet mismatch on {k}"
++                )
++
++    # Load merged HF state dict into a brand-new plain un-LoRA'd Inkling2LoopForCausalLM
++    merged_plain = AutoModelForCausalLMPrimeRL.from_config(_make_tiny_config(looped=True), dtype=dtype)
++    inject_prime_lm_head(merged_plain, chunk_size=None)
++    for layer in merged_plain.model.layers:
++        layer.mlp.experts.set_compute(ExactExpertCompute())
++
++    restored_prime = merged_plain.convert_to_prime(dict(merged_hf))
++    for k, v in list(restored_prime.items()):
++        if v.is_floating_point() and not k.endswith("mlp.router.selection_bias"):
++            restored_prime[k] = v.to(dtype)
++    load_res = merged_plain.load_state_dict(restored_prime, strict=True)
++    assert not load_res.missing_keys and not load_res.unexpected_keys
++
++    # Compare forward logits between live LoRA trainer model and fresh merged plain model
++    lora_model.eval()
++    merged_plain.eval()
++    with torch.no_grad():
++        # 1) Router replay OFF
++        lora_logits_off, lora_routes = _forward_logits_and_routes(lora_model, input_ids, seq_lens)
++        merged_logits_off, merged_routes = _forward_logits_and_routes(merged_plain, input_ids, seq_lens)
++        abs_off = (lora_logits_off.float() - merged_logits_off.float()).abs()
++        diff_off = abs_off.max().item()
++        mean_off = abs_off.mean().item()
++
++        # 2) Router replay ON (exact 14-visit routes replayed!)
++        assert lora_routes.shape == (1, sum(seq_lens), TINY_NUM_VISITS, 2)
++        lora_logits_on, _ = _forward_logits_and_routes(lora_model, input_ids, seq_lens, routed_experts=lora_routes)
++        merged_logits_on, _ = _forward_logits_and_routes(merged_plain, input_ids, seq_lens, routed_experts=lora_routes)
++        abs_on = (lora_logits_on.float() - merged_logits_on.float()).abs()
++        diff_on = abs_on.max().item()
++        mean_on = abs_on.mean().item()
++        p_lora = F.log_softmax(lora_logits_on.float(), dim=-1)
++        p_merged = F.log_softmax(merged_logits_on.float(), dim=-1)
++        kl_on = F.kl_div(p_merged, p_lora, log_target=True, reduction="batchmean").item() / lora_logits_on.shape[1]
++
++        # 3) Sanity check: unmerged initial base weights differ substantially from merged model!
++        base_only = _build_seeded_inkling2(looped=True, dtype=dtype, seed=42)
++        base_only.load_state_dict(base_snapshot_initial, strict=True)
++        base_only.eval()
++        base_logits, _ = _forward_logits_and_routes(base_only, input_ids, seq_lens, routed_experts=lora_routes)
++        delta_vs_base = (merged_logits_on.float() - base_logits.float()).abs().max().item()
++
++    print(
++        f"\n[LOGIT_PARITY {dtype}] replay_off: max={diff_off:.3e} mean={mean_off:.3e} | "
++        f"replay_on: max={diff_on:.3e} mean={mean_on:.3e} kl={kl_on:.3e} | "
++        f"delta_vs_unmerged_base={delta_vs_base:.3e}"
++    )
++    assert delta_vs_base > min_delta, (
++        f"LoRA updates had negligible effect ({delta_vs_base} <= {min_delta}); test is not exercising delta!"
++    )
++    assert diff_on < max_tol, f"Router-replay ON max_abs failed ({dtype}): {diff_on} >= {max_tol}"
++    assert diff_off < max_tol, f"Router-replay OFF max_abs failed ({dtype}): {diff_off} >= {max_tol}"
++    assert mean_on < mean_tol, f"Router-replay ON mean_abs failed ({dtype}): {mean_on} >= {mean_tol}"
++    assert mean_off < mean_tol, f"Router-replay OFF mean_abs failed ({dtype}): {mean_off} >= {mean_tol}"
++    assert kl_on < 1e-4, f"Router-replay ON KL failed ({dtype}): {kl_on} >= 1e-4"
++    assert torch.equal(lora_routes, merged_routes) or diff_off < max_tol
++
++
++def test_per_module_bf16_lora_merge_parity():
++    """Verify single-module BF16 forward parity (< 5e-3 max_abs) for both LoRALinear and LoRAGroupedExperts."""
++    torch.manual_seed(0)
++    # 1) LoRALinear
++    base_lin = torch.nn.Linear(64, 64, bias=False, dtype=torch.bfloat16)
++    with torch.no_grad():
++        base_lin.weight.normal_(0.0, 0.03)
++    lora_lin = LoRALinear(base_lin, rank=8, alpha=16.0, dropout=0.0)
++    with torch.no_grad():
++        lora_lin.lora_A.normal_(0.0, 0.03)
++        lora_lin.lora_B.normal_(0.0, 0.01)
++    sd_lin = {f"proj.{k}": v.detach().clone() for k, v in lora_lin.state_dict().items()}
++    lora_lin.merge_into_state_dict(sd_lin, prefix="proj", out_dtype=torch.bfloat16)
++    plain_lin = torch.nn.Linear(64, 64, bias=False, dtype=torch.bfloat16)
++    plain_lin.load_state_dict({"weight": sd_lin["proj.weight"]})
++    x = torch.randn(2, 16, 64, dtype=torch.bfloat16)
++    with torch.no_grad():
++        lin_diff = (lora_lin(x).float() - plain_lin(x).float()).abs().max().item()
++    assert lin_diff < 5e-3, f"LoRALinear bf16 parity failed: {lin_diff}"
++
++    # 2) LoRAGroupedExperts (with Inkling-2 SoftcappedSwiglu activation)
++    from prime_rl.trainer.models.layers.moe import GroupedExperts
++
++    base_exp = GroupedExperts(dim=64, hidden_dim=32, num_experts=8, expert_type="gated", activation="softcapped_swiglu")
++    base_exp.to(torch.bfloat16)
++    with torch.no_grad():
++        base_exp.gate_proj.normal_(0.0, 0.03)
++        base_exp.up_proj.normal_(0.0, 0.03)
++        base_exp.down_proj.normal_(0.0, 0.03)
++    lora_exp = LoRAGroupedExperts(base_exp, rank=8, alpha=16.0, dropout=0.0)
++    with torch.no_grad():
++        for name, p in lora_exp.named_parameters(recurse=False):
++            p.normal_(0.0, 0.03 if "lora_A" in name else 0.01)
++    sd_exp = {f"experts.{k}": v.detach().clone() for k, v in lora_exp.state_dict().items()}
++    lora_exp.merge_into_state_dict(sd_exp, prefix="experts", out_dtype=torch.bfloat16)
++    plain_exp = GroupedExperts(dim=64, hidden_dim=32, num_experts=8, expert_type="gated", activation="softcapped_swiglu")
++    plain_exp.to(torch.bfloat16)
++    plain_exp.set_compute(ExactExpertCompute())
++    plain_exp.load_state_dict(
++        {
++            "gate_proj": sd_exp["experts.gate_proj"],
++            "up_proj": sd_exp["experts.up_proj"],
++            "down_proj": sd_exp["experts.down_proj"],
++        }
++    )
++    x_exp = torch.randn(16, 64, dtype=torch.bfloat16)
++    counts = torch.tensor([2] * 8, dtype=torch.int64)
++    with torch.no_grad():
++        exp_diff = (lora_exp(x_exp, counts).float() - plain_exp(x_exp, counts).float()).abs().max().item()
++    print(f"\n[PER_MODULE_BF16] LoRALinear max_abs={lin_diff:.3e} | LoRAGroupedExperts max_abs={exp_diff:.3e}")
++    assert exp_diff < 5e-3, f"LoRAGroupedExperts bf16 parity failed: {exp_diff}"
++
++
++def test_nccl_broadcaster_send_mock_and_rejects_unmerged(monkeypatch):
++    lora_model = _build_seeded_inkling2(looped=True, dtype=torch.bfloat16, seed=55)
++    apply_lora_to_model(
++        lora_model,
++        LoRAConfig(rank=8, alpha=16.0, target_modules=INKLING_LORA_TARGETS, merge_on_broadcast=True),
++    )
++
++    # Construct NCCLBroadcaster bypassing CUDA NCCL communicator creation
++    sent_ints: list[int] = []
++    sent_dicts: list[dict[str, torch.Tensor]] = []
++    monkeypatch.setattr("prime_rl.transports.weights.nccl.broadcast_integer", lambda n, _c: sent_ints.append(n))
++    monkeypatch.setattr(
++        "prime_rl.transports.weights.nccl.broadcast_state_dict",
++        lambda sd, _c: sent_dicts.append({k: v.clone() for k, v in sd.items()}),
++    )
++
++    broadcaster_bad = object.__new__(NCCLBroadcaster)
++    broadcaster_bad.logger = SimpleNamespace(debug=lambda *_a, **_k: None)
++    broadcaster_bad.world = SimpleNamespace(is_master=True)
++    broadcaster_bad.dtype = torch.bfloat16
++    broadcaster_bad.merge_lora = False
++    broadcaster_bad.communicator = None
++    with pytest.raises(ValueError, match="merge_on_broadcast"):
++        broadcaster_bad.send(lora_model)
++
++    broadcaster_ok = object.__new__(NCCLBroadcaster)
++    broadcaster_ok.logger = SimpleNamespace(debug=lambda *_a, **_k: None)
++    broadcaster_ok.world = SimpleNamespace(is_master=True)
++    broadcaster_ok.dtype = torch.bfloat16
++    broadcaster_ok.merge_lora = True
++    broadcaster_ok.communicator = None
++    broadcaster_ok.send(lora_model)
++
++    assert sent_ints == [11]  # 1 non-layer dict + 10 physical layers
++    assert len(sent_dicts) == 11
++    all_keys = [k for d in sent_dicts for k in d]
++    assert all(not is_lora_key(k) and ".base_layer." not in k for k in all_keys)
++    # Verify interleaved expert weights arrived for every physical layer
++    for i in range(10):
++        assert f"model.llm.layers.{i}.mlp.experts.w13_weight" in sent_dicts[i + 1]
++        assert f"model.llm.layers.{i}.mlp.experts.w2_weight" in sent_dicts[i + 1]
++
++
++# ---------------------------------------------------------------------------
++# 4. LoRA-only DCP checkpoint save/resume round-trip + tiny size + offline merge CLI
++# ---------------------------------------------------------------------------
++
++
++def _make_dummy_model_files(config, tmp_dir: Path) -> ModelFiles:
++    tok = Tokenizer(WordLevel({"<eos>": 0, "a": 1, "b": 2}, unk_token="<eos>"))
++    fast_tok = PreTrainedTokenizerFast(tokenizer_object=tok, eos_token="<eos>")
++    return ModelFiles(config=config, tokenizer=fast_tok, processor=None, generation_config=None)
++
++
++def test_lora_only_checkpoint_save_resume_and_offline_merge_cli(tmp_path: Path, monkeypatch):
++    # Initialize a single-rank CPU gloo process group for real DCP save/load
++    store_file = tmp_path / "gloo_store"
++    we_initialized_pg = False
++    if not dist.is_initialized():
++        dist.init_process_group(
++            backend="gloo",
++            init_method=f"file://{store_file}",
++            rank=0,
++            world_size=1,
++        )
++        we_initialized_pg = True
++        get_dcp_group.cache_clear()
++
++    try:
++        seq_lens = [6, 8]
++        input_ids = torch.randint(0, 150, (1, sum(seq_lens)), generator=torch.Generator().manual_seed(77))
++
++        # Save base HF model dir so offline merge CLI can merge base HF + LoRA DCP!
++        base_hf_dir = tmp_path / "base_hf"
++        base_hf_dir.mkdir(parents=True)
++        base_model_orig = _build_seeded_inkling2(looped=True, dtype=torch.float32, seed=77)
++        base_model_orig.config._name_or_path = str(base_hf_dir)
++        base_hf_sd = base_model_orig.convert_to_hf(dict(base_model_orig.state_dict()))
++        save_file({k: v.contiguous() for k, v in base_hf_sd.items()}, base_hf_dir / "model.safetensors")
++        model_files = _make_dummy_model_files(base_model_orig.config, base_hf_dir)
++        model_files.save(base_hf_dir)
++
++        # Build LoRA trainer model on top of identical base weights & run 2 AdamW steps
++        lora_cfg = LoRAConfig(
++            rank=8,
++            alpha=16.0,
++            dropout=0.0,
++            target_modules=INKLING_LORA_TARGETS,
++            merge_on_broadcast=True,
++            save_only_adapter=True,
++        )
++        trainer_model = _build_seeded_inkling2(looped=True, dtype=torch.float32, seed=77)
++        trainer_model.config._name_or_path = str(base_hf_dir)
++        apply_lora_to_model(trainer_model, lora_cfg)
++        optimizer, _ = _train_two_adamw_steps(trainer_model, input_ids, seq_lens, lr=1e-2)
++        scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=lambda step: 1.0)
++        progress = Progress(step=2, total_tokens=28, total_samples=4)
++
++        with torch.no_grad():
++            expected_logits, expected_routes = _forward_logits_and_routes(trainer_model, input_ids, seq_lens)
++
++        # Save BOTH a LoRA-only DCP checkpoint and a full-model DCP checkpoint to compare disk size
++        lora_out_dir = tmp_path / "run_lora_only"
++        full_out_dir = tmp_path / "run_full_ckpt"
++        lora_ckpt_mgr = CheckpointManager(
++            lora_out_dir, CheckpointConfig(keep_last=1), model_files, save_only_adapter=True
++        )
++        full_ckpt_mgr = CheckpointManager(
++            full_out_dir, CheckpointConfig(keep_last=1), model_files, save_only_adapter=False
++        )
++        lora_ckpt_mgr.save(2, trainer_model, [optimizer], scheduler, progress)
++        full_ckpt_mgr.save(2, trainer_model, [optimizer], scheduler, progress)
++
++        lora_ckpt_dir = lora_ckpt_mgr.get_ckpt_path(2)
++        full_ckpt_dir = full_ckpt_mgr.get_ckpt_path(2)
++        assert is_lora_only_checkpoint(lora_ckpt_dir)
++        assert not is_lora_only_checkpoint(full_ckpt_dir)
++        assert (lora_ckpt_dir / LORA_CHECKPOINT_METADATA_FILE).is_file()
++
++        lora_bytes = _dir_size_bytes(lora_ckpt_dir)
++        full_bytes = _dir_size_bytes(full_ckpt_dir)
++        print(
++            f"\n[CKPT_SIZE] lora_only={lora_bytes:,} bytes vs full_model_with_lora_opt={full_bytes:,} bytes "
++            f"({full_bytes / lora_bytes:.2f}x smaller)"
++        )
++        assert lora_bytes < full_bytes * 0.65
++
++        # Resume into a fresh model holding identical pretrained base weights + DIFFERENT random LoRA weights!
++        resumed_model = _build_seeded_inkling2(looped=True, dtype=torch.float32, seed=77)
++        resumed_model.config._name_or_path = str(base_hf_dir)
++        apply_lora_to_model(resumed_model, lora_cfg)
++        with torch.no_grad():
++            for n, p in resumed_model.named_parameters():
++                if is_lora_key(n):
++                    p.fill_(0.1234)  # Clobber LoRA weights before resume
++        resumed_base_before = {
++            n: p.detach().clone() for n, p in resumed_model.named_parameters() if not is_lora_key(n)
++        }
++        resumed_opt = torch.optim.AdamW(
++            [p for p in resumed_model.parameters() if p.requires_grad], lr=5e-2, weight_decay=0.0
++        )
++        resumed_sched = torch.optim.lr_scheduler.LambdaLR(resumed_opt, lr_lambda=lambda step: 1.0)
++        resumed_progress = Progress()
++
++        lora_ckpt_mgr.load(2, resumed_model, [resumed_opt], resumed_sched, resumed_progress)
++        assert resumed_progress == progress
++
++        # Base weights untouched; LoRA weights & logits bit-identical!
++        for n, orig_p in resumed_base_before.items():
++            assert torch.equal(orig_p, dict(resumed_model.named_parameters())[n])
++        with torch.no_grad():
++            resumed_logits, _ = _forward_logits_and_routes(
++                resumed_model, input_ids, seq_lens, routed_experts=expected_routes
++            )
++        resume_diff = (resumed_logits.float() - expected_logits.float()).abs().max().item()
++        assert resume_diff == 0.0, f"Expected exact resume logit match, got {resume_diff}"
++
++        # Verify optimizer state restored cleanly (can take another step matching trainer_model!)
++        for orig_p, res_p in zip(
++            [p for p in trainer_model.parameters() if p.requires_grad],
++            [p for p in resumed_model.parameters() if p.requires_grad],
++            strict=True,
++        ):
++            assert torch.equal(optimizer.state[orig_p]["exp_avg"], resumed_opt.state[res_p]["exp_avg"])
++            assert torch.equal(optimizer.state[orig_p]["exp_avg_sq"], resumed_opt.state[res_p]["exp_avg_sq"])
++
++        # Offline standalone merge CLI (`tools/merge_lora_to_bf16.py`) -> fp32 AND bf16 HF export!
++        tools_dir = str(Path(__file__).resolve().parents[2] / "tools")
++        monkeypatch.syspath_prepend(tools_dir)
++        import merge_lora_to_bf16
++
++        # Online merge references for exact bit-level verification against offline CLI export
++        online_hf_by_dtype = {
++            torch.float32: build_merged_hf_state_dict(trainer_model, dtype=torch.float32),
++            torch.bfloat16: build_merged_hf_state_dict(trainer_model, dtype=torch.bfloat16),
++        }
++
++        for export_dtype in (torch.float32, torch.bfloat16):
++            merged_dir = tmp_path / f"exported_{export_dtype}"
++            out_dir = merge_lora_to_bf16.merge_lora_checkpoint_to_hf(
++                lora_ckpt_dir.parent,
++                merged_dir,
++                dtype=export_dtype,
++            )
++            assert (out_dir / "config.json").is_file()
++            assert (out_dir / "tokenizer.json").is_file()
++            index = json.loads((out_dir / "model.safetensors.index.json").read_text())
++            weight_map = index["weight_map"]
++            assert all(not is_lora_key(k) and ".base_layer." not in k for k in weight_map)
++            exported_hf = {}
++            for shard_file in set(weight_map.values()):
++                exported_hf |= load_file(out_dir / shard_file)
++            assert set(exported_hf.keys()) == set(base_hf_sd.keys())
++
++            # Every exported HF tensor must be bit-identical to the online merge-on-broadcast HF tensor!
++            online_hf = online_hf_by_dtype[export_dtype]
++            for k in base_hf_sd:
++                assert exported_hf[k].dtype == online_hf[k].dtype, f"Dtype mismatch on {k}"
++                assert torch.equal(
++                    exported_hf[k].contiguous().view(-1).view(torch.uint8),
++                    online_hf[k].contiguous().view(-1).view(torch.uint8),
++                ), f"Offline merge tensor differs from online merge on {k}"
++
++            if export_dtype == torch.float32:
++                plain_eval = AutoModelForCausalLMPrimeRL.from_config(_make_tiny_config(looped=True), dtype=export_dtype)
++                inject_prime_lm_head(plain_eval, chunk_size=None)
++                for layer in plain_eval.model.layers:
++                    layer.mlp.experts.set_compute(ExactExpertCompute())
++                prime_eval_sd = plain_eval.convert_to_prime(dict(exported_hf))
++                for k, v in list(prime_eval_sd.items()):
++                    if v.is_floating_point() and not k.endswith("mlp.router.selection_bias"):
++                        prime_eval_sd[k] = v.to(export_dtype)
++                plain_eval.load_state_dict(prime_eval_sd, strict=True)
++                plain_eval.eval()
++
++                with torch.no_grad():
++                    eval_logits, _ = _forward_logits_and_routes(
++                        plain_eval, input_ids, seq_lens, routed_experts=expected_routes
++                    )
++                export_diff = (eval_logits.float() - expected_logits.float()).abs().max().item()
++                print(f"\n[OFFLINE_MERGE_EXPORT {export_dtype}] max_abs_diff={export_diff:.3e} (bit-exact tensors with online merge)")
++                assert export_diff < 1e-4, f"Offline merge export parity failed: {export_diff} >= 1e-4"
++            else:
++                print(f"\n[OFFLINE_MERGE_EXPORT {export_dtype}] 270/270 tensors bit-identical to online BF16 merge")
++    finally:
++        if we_initialized_pg and dist.is_initialized():
++            dist.destroy_process_group()
++            get_dcp_group.cache_clear()
++
++
++# ---------------------------------------------------------------------------
++# 5. FHIR v1 Inkling-2-Mini RL configs parse & validate cleanly
++# ---------------------------------------------------------------------------
++
++
++def test_merge_lora_resolve_wire_dtype_uses_weight_key():
++    """Regression test for lora.py:108: keep_in_fp32 receives `{prefix}.weight`, not bare `{prefix}`."""
++    model = _build_seeded_inkling2(looped=True, dtype=torch.float32, seed=41)
++    apply_lora_to_model(
++        model,
++        LoRAConfig(rank=4, alpha=8.0, dropout=0.0, target_modules=["q_proj", "k_proj"], merge_on_broadcast=True),
++    )
++    # Put non-zero B so merge actually runs math
++    with torch.no_grad():
++        for name, param in model.named_parameters():
++            if name.endswith("lora_B"):
++                param.fill_(0.01)
++
++    seen_keys: list[str] = []
++
++    def _keep_q_weight_fp32(key: str) -> bool:
++        seen_keys.append(key)
++        return key.endswith(".q_proj.weight")
++
++    sd = {k: v.detach().clone() for k, v in model.state_dict().items()}
++    merged = merge_lora_into_state_dict(
++        model,
++        sd,
++        keep_in_fp32=_keep_q_weight_fp32,
++        default_dtype=torch.bfloat16,
++    )
++    assert any(k.endswith(".q_proj.weight") for k in seen_keys)
++    assert all(k.endswith(".weight") for k in seen_keys)
++    q_keys = [k for k in merged if k.endswith(".q_proj.weight")]
++    k_keys = [k for k in merged if k.endswith(".k_proj.weight")]
++    assert q_keys and k_keys
++    assert all(merged[k].dtype == torch.float32 for k in q_keys)
++    assert all(merged[k].dtype == torch.bfloat16 for k in k_keys)
++
++
++def test_fhir_v1_inkling2_configs_parse_and_validate(monkeypatch):
++    import types
++
++    import verifiers.v1 as vf
++
++    # Register a minimal verifiers.v1 Taskset stub for `fhir_env_v1` matching FhirV1TasksetConfig
++    # so the TOMLs parse cleanly even when the external `fhir-env-rs` package is not on PYTHONPATH.
++    class _FhirEnvV1TaskData(vf.TaskData):
++        pass
++
++    class _FhirEnvV1TaskConfig(vf.TaskConfig):
++        profile: str = "hapi-stock"
++        randomize_knobs: bool = True
++        max_turns: int = 20
++        max_calls: int = 40
++        context_token_budget: int | None = None
++        unfinished_rollout_penalty: float = 0.0
++        tool_error_penalty: float = 0.0
++
++    class _FhirEnvV1Task(vf.Task[_FhirEnvV1TaskData, vf.State, _FhirEnvV1TaskConfig]):
++        pass
++
++    class _FhirEnvV1TasksetConfig(vf.TasksetConfig):
++        data_dir: str | None = None
++        tasks_path: str | None = None
++        split: str = "train"
++        exclude_eval_only: bool = False
++        task: _FhirEnvV1TaskConfig = _FhirEnvV1TaskConfig()
++
++    class _FhirEnvV1Taskset(vf.Taskset[_FhirEnvV1Task, _FhirEnvV1TasksetConfig]):
++        def __iter__(self):
++            return iter(())
++
++    stub_mod = types.ModuleType("fhir_env_v1")
++    stub_mod.FhirEnvV1Taskset = _FhirEnvV1Taskset
++    stub_mod.__all__ = ["FhirEnvV1Taskset"]
++    monkeypatch.setitem(sys.modules, "fhir_env_v1", stub_mod)
++
++    repo_root = Path(__file__).resolve().parents[2]
++    lora_toml = repo_root / "examples/advanced/inkling2/fhir-v1-lora-rl.toml"
++    fullft_toml = repo_root / "examples/advanced/inkling2/fhir-v1-fullft-rl.toml"
++    raw_toml = repo_root / "examples/advanced/inkling2/fhir-v1-raw-ablation-rl.toml"
++    hapi_only_toml = repo_root / "examples/advanced/inkling2/fhir-v1-hapi-only-ablation-rl.toml"
++    assert lora_toml.is_file() and fullft_toml.is_file() and raw_toml.is_file() and hapi_only_toml.is_file()
++
++    def _assert_dr_tulu2_common(rl_cfg: RLConfig, expected_seq_len: int, expected_max_model_len: int):
++        assert rl_cfg.seq_len == expected_seq_len
++        assert rl_cfg.trainer.model.seq_len == expected_seq_len
++        assert rl_cfg.inference is not None and rl_cfg.inference.vllm.max_model_len == expected_max_model_len
++        assert rl_cfg.orchestrator.train.algo.type == "grpo"
++        assert rl_cfg.orchestrator.train.algo.loss_aggregation == "prompt"
++        for src in rl_cfg.orchestrator.train.source:
++            assert src.algo.type == "grpo"
++            assert src.algo.loss_aggregation == "prompt"
++            t = src.env.taskset.task
++            assert t.max_turns == 40
++            assert t.max_calls == 60
++            assert t.context_token_budget == expected_seq_len
++            assert t.unfinished_rollout_penalty == -0.5
++            assert t.tool_error_penalty == 0.05
++
++    lora_rl = cli(RLConfig, args=["@", lora_toml.as_posix()])
++    _assert_dr_tulu2_common(lora_rl, expected_seq_len=32768, expected_max_model_len=36864)
++    assert lora_rl.weight_broadcast.type == "nccl"
++    assert lora_rl.trainer.weight_broadcast.type == "nccl"
++    assert lora_rl.orchestrator.weight_broadcast.type == "nccl"
++    assert lora_rl.trainer.model.lora is not None
++    assert lora_rl.trainer.model.lora.merge_on_broadcast is True
++    assert lora_rl.trainer.model.lora.save_only_adapter is True
++    assert lora_rl.inference is not None
++    assert lora_rl.inference.vllm.enable_lora is False
++    assert lora_rl.inference.vllm.block_size == 16
++    assert lora_rl.inference.vllm.max_num_batched_tokens == 4096
++    assert lora_rl.inference.vllm.enable_return_routed_experts is True
++    assert lora_rl.trainer.enable_router_replay is True
++    assert lora_rl.trainer.warmup is True
++    assert lora_rl.trainer.model.offload == "none"
++    assert lora_rl.trainer.model.cp == 1
++    assert lora_rl.trainer.model.ac_offloading is None
++    assert lora_rl.orchestrator.renderer.reasoning_effort == "low"
++    assert lora_rl.orchestrator.train.sampling.extra_body["skip_special_tokens"] is False
++    assert lora_rl.env_vars["PRIME_RUNS_MODE"] == "disabled"
++    assert lora_rl.ckpt is not None and 1 <= lora_rl.ckpt.keep_last <= 2
++    assert len(lora_rl.orchestrator.train.source) == 2
++    assert [s.env.taskset.task.profile for s in lora_rl.orchestrator.train.source] == ["hapi-stock", "epic-like"]
++    assert [s.ratio for s in lora_rl.orchestrator.train.source] == [1.0, 3.0]
++    assert all(
++        s.env.taskset.data_dir == "data/synthea-v1-2k/realistic"
++        and s.env.taskset.exclude_eval_only is True
++        for s in lora_rl.orchestrator.train.source
++    )
++
++    fullft_rl = cli(RLConfig, args=["@", fullft_toml.as_posix()])
++    _assert_dr_tulu2_common(fullft_rl, expected_seq_len=16384, expected_max_model_len=20480)
++    assert fullft_rl.weight_broadcast.type == "nccl"
++    assert fullft_rl.trainer.model.lora is None
++    assert fullft_rl.trainer.enable_router_replay is True
++    assert fullft_rl.trainer.warmup is True
++    assert fullft_rl.trainer.model.offload == "none"
++    assert fullft_rl.trainer.model.cp == 1
++    assert fullft_rl.trainer.model.ac_offloading is None
++    assert fullft_rl.inference is not None
++    assert fullft_rl.inference.vllm.block_size == 16
++    assert fullft_rl.inference.vllm.max_num_batched_tokens == 4096
++    assert fullft_rl.orchestrator.renderer.reasoning_effort == "low"
++    assert fullft_rl.env_vars["PRIME_RUNS_MODE"] == "disabled"
++    assert fullft_rl.ckpt is not None and fullft_rl.ckpt.keep_last == 1
++    assert len(fullft_rl.orchestrator.train.source) == 2
++    assert [s.env.taskset.task.profile for s in fullft_rl.orchestrator.train.source] == ["hapi-stock", "epic-like"]
++    assert [s.ratio for s in fullft_rl.orchestrator.train.source] == [1.0, 3.0]
++    assert all(
++        s.env.taskset.data_dir == "data/synthea-v1-2k/realistic"
++        for s in fullft_rl.orchestrator.train.source
++    )
++
++    raw_rl = cli(RLConfig, args=["@", raw_toml.as_posix()])
++    _assert_dr_tulu2_common(raw_rl, expected_seq_len=32768, expected_max_model_len=36864)
++    assert raw_rl.weight_broadcast.type == "nccl"
++    assert raw_rl.trainer.model.lora is not None
++    assert raw_rl.trainer.model.lora.merge_on_broadcast is True
++    assert raw_rl.trainer.model.lora.save_only_adapter is True
++    assert raw_rl.trainer.enable_router_replay is True
++    assert raw_rl.trainer.warmup is True
++    assert raw_rl.trainer.model.offload == "none"
++    assert raw_rl.trainer.model.cp == 1
++    assert raw_rl.trainer.model.ac_offloading is None
++    assert raw_rl.inference is not None and raw_rl.inference.vllm.block_size == 16
++    assert raw_rl.orchestrator.renderer.reasoning_effort == "low"
++    assert raw_rl.env_vars["PRIME_RUNS_MODE"] == "disabled"
++    assert raw_rl.ckpt is not None and raw_rl.ckpt.keep_last == 1
++    assert len(raw_rl.orchestrator.train.source) == 2
++    assert [s.env.taskset.task.profile for s in raw_rl.orchestrator.train.source] == ["hapi-stock", "epic-like"]
++    assert [s.ratio for s in raw_rl.orchestrator.train.source] == [1.0, 3.0]
++    assert all(
++        s.env.taskset.data_dir == "data/synthea-v1-2k/raw-baseline"
++        and s.env.taskset.exclude_eval_only is True
++        for s in raw_rl.orchestrator.train.source
++    )
++
++    hapi_only_rl = cli(RLConfig, args=["@", hapi_only_toml.as_posix()])
++    _assert_dr_tulu2_common(hapi_only_rl, expected_seq_len=32768, expected_max_model_len=36864)
++    assert hapi_only_rl.weight_broadcast.type == "nccl"
++    assert hapi_only_rl.trainer.model.lora is not None
++    assert hapi_only_rl.trainer.model.lora.merge_on_broadcast is True
++    assert hapi_only_rl.trainer.model.lora.save_only_adapter is True
++    assert len(hapi_only_rl.orchestrator.train.source) == 1
++    assert [s.env.taskset.task.profile for s in hapi_only_rl.orchestrator.train.source] == ["hapi-stock"]
++    assert [s.ratio for s in hapi_only_rl.orchestrator.train.source] == [1.0]
++    assert hapi_only_rl.orchestrator.train.source[0].env.taskset.data_dir == (
++        "data/synthea-v1-2k/realistic"
++    )
++    assert hapi_only_rl.orchestrator.train.source[0].env.taskset.exclude_eval_only is True
++
++    # Negative validation tests:
++    # 1) LoRA without merge_on_broadcast still rejects NCCL
++    with pytest.raises(ValidationError, match="filesystem"):
++        TrainerConfig.model_validate(
++            {"model": {"lora": {"rank": 8, "merge_on_broadcast": False}}, "weight_broadcast": {"type": "nccl"}}
++        )
++    # 2) LoRA with merge_on_broadcast accepts NCCL
++    cfg_ok = TrainerConfig.model_validate(
++        {"model": {"lora": {"rank": 8, "merge_on_broadcast": True}}, "weight_broadcast": {"type": "nccl"}}
++    )
++    assert cfg_ok.weight_broadcast.type == "nccl"
++    # 3) LoRA with merge_on_broadcast rejects nixl
++    with pytest.raises(ValidationError, match="nccl"):
++        TrainerConfig.model_validate(
++            {"model": {"lora": {"rank": 8, "merge_on_broadcast": True}}, "weight_broadcast": {"type": "nixl"}}
++        )
++    # 4) RLConfig rejects merge_on_broadcast=True paired with inference.vllm.enable_lora=True
++    with pytest.raises((ValidationError, ConfigFileError), match="enable_lora"):
++        cli(
++            RLConfig,
++            args=["@", lora_toml.as_posix(), "--inference.vllm.enable-lora"],
++        )
++
++
++def test_merge_lora_preserves_full_fp32_attn_res_and_middle_cycle_bit_exact_and_fqn_fallback(
++    tmp_path: Path, monkeypatch
++):
++    """Regression tests for:
++    - D1 (P0): `merge_lora_to_bf16.py` preserves full 32-bit FP32 mantissa precision bit-for-bit
++      on untouched `model.llm.attn_res.*` and `model.llm.middle_cycle_cross_pass_*` weights.
++    - D2 (P2): When `trainer.json` is absent, fallback uses exact FQN `modules` map from
++      `lora_checkpoint.json` so layer-scoped regex targets never fail with KeyError.
++    """
++    store_file = tmp_path / "gloo_store_fp32"
++    we_initialized_pg = False
++    if not dist.is_initialized():
++        dist.init_process_group(
++            backend="gloo",
++            init_method=f"file://{store_file}",
++            rank=0,
++            world_size=1,
++        )
++        we_initialized_pg = True
++        get_dcp_group.cache_clear()
++
++    try:
++        base_hf_dir = tmp_path / "base_hf_full_fp32"
++        base_hf_dir.mkdir(parents=True)
++        base_model = _build_seeded_inkling2(looped=True, dtype=torch.float32, seed=91)
++        base_model.config._name_or_path = str(base_hf_dir)
++        base_hf_sd = base_model.convert_to_hf(dict(base_model.state_dict()))
++
++        # Overwrite EVERY attn_res.* and middle_cycle_cross_pass_* weight with true high-precision
++        # FP32 values whose lower 16 mantissa bits are strictly non-zero (bf16 round-trip differs!).
++        gen = torch.Generator().manual_seed(2026)
++        fp32_critical_keys = [
++            k for k in base_hf_sd if "attn_res." in k or "middle_cycle_cross_pass_" in k
++        ]
++        assert len(fp32_critical_keys) >= 20, f"Expected >=20 FP32 attn_res/middle_cycle keys, got {len(fp32_critical_keys)}"
++        for k in fp32_critical_keys:
++            precise = (torch.randn(base_hf_sd[k].shape, generator=gen, dtype=torch.float32) * 0.1 + 1.2345679e-2).to(
++                torch.float32
++            )
++            assert not torch.equal(precise, precise.to(torch.bfloat16).to(torch.float32)), (
++                f"Test setup requires non-BF16-representable FP32 tensor on {k}"
++            )
++            base_hf_sd[k] = precise
++
++        save_file({k: v.contiguous() for k, v in base_hf_sd.items()}, base_hf_dir / "model.safetensors")
++        model_files = _make_dummy_model_files(base_model.config, base_hf_dir)
++        model_files.save(base_hf_dir)
++
++        # Layer-scoped regex targeting ONLY layers 0..2 q_proj (tests D2 fallback when trainer.json is absent!)
++        scoped_lora_cfg = LoRAConfig(
++            rank=4,
++            alpha=8.0,
++            dropout=0.0,
++            target_modules=[r"model\.layers\.[0-2]\.self_attn\.q_proj$"],
++            merge_on_broadcast=True,
++            save_only_adapter=True,
++        )
++        trainer_model = _build_seeded_inkling2(looped=True, dtype=torch.float32, seed=91)
++        trainer_model.config._name_or_path = str(base_hf_dir)
++        apply_lora_to_model(trainer_model, scoped_lora_cfg)
++        with torch.no_grad():
++            for n, p in trainer_model.named_parameters():
++                if n.endswith("lora_B"):
++                    p.fill_(0.02)
++
++        opt = torch.optim.AdamW([p for p in trainer_model.parameters() if p.requires_grad], lr=1e-2)
++        sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_lambda=lambda step: 1.0)
++        out_run = tmp_path / "run_scoped_lora"
++        ckpt_mgr = CheckpointManager(out_run, CheckpointConfig(keep_last=1), model_files, save_only_adapter=True)
++        ckpt_mgr.save(1, trainer_model, [opt], sched, Progress(step=1, total_tokens=10, total_samples=1))
++        ckpt_dir = ckpt_mgr.get_ckpt_path(1)
++        # Ensure trainer.json is absent so _resolve_lora_and_base MUST use lora_checkpoint.json fallback!
++        assert not (out_run / "configs" / "trainer.json").exists()
++
++        tools_dir = str(Path(__file__).resolve().parents[2] / "tools")
++        monkeypatch.syspath_prepend(tools_dir)
++        import merge_lora_to_bf16
++
++        merged_dir = tmp_path / "merged_bf16"
++        out_dir = merge_lora_to_bf16.merge_lora_checkpoint_to_hf(
++            ckpt_dir.parent,
++            merged_dir,
++            base_model_dir=base_hf_dir,
++            dtype=torch.bfloat16,
++        )
++        index = json.loads((out_dir / "model.safetensors.index.json").read_text())
++        exported_hf: dict[str, torch.Tensor] = {}
++        for shard in set(index["weight_map"].values()):
++            exported_hf |= load_file(out_dir / shard)
++
++        # Every single FP32 attn_res.* & middle_cycle_cross_pass_* tensor MUST be bit-exact!
++        for k in fp32_critical_keys:
++            assert k in exported_hf, f"Missing critical FP32 key {k}"
++            assert exported_hf[k].dtype == torch.float32, f"Expected float32 on {k}, got {exported_hf[k].dtype}"
++            assert torch.equal(exported_hf[k], base_hf_sd[k]), (
++                f"FP32 mantissa precision lost on {k}! "
++                f"max_diff={(exported_hf[k] - base_hf_sd[k]).abs().max().item():.3e}"
++            )
++    finally:
++        if we_initialized_pg and dist.is_initialized():
++            dist.destroy_process_group()
++            get_dcp_group.cache_clear()
++
++
++def test_nccl_broadcaster_skips_merge_and_hf_conversion_on_non_master_ranks(monkeypatch):
++    """Regression test for D3 (P2): non-master trainer ranks still run `resolve_dtensors`
++    collectives on every layer bucket, but skip redundant LoRA merges & HF w13 conversions."""
++    from prime_rl.transports.weights import nccl as nccl_mod
++
++    model = _build_seeded_inkling2(looped=True, dtype=torch.bfloat16, seed=31)
++    apply_lora_to_model(
++        model,
++        LoRAConfig(rank=8, alpha=16.0, dropout=0.0, target_modules=["q_proj", "experts"], merge_on_broadcast=True),
++    )
++
++    counts = {"resolve": 0, "merge": 0, "preprocess": 0, "broadcast": 0, "broadcast_int": 0}
++    orig_resolve = nccl_mod.resolve_dtensors
++    orig_merge = nccl_mod.merge_lora_into_state_dict
++    orig_preprocess = nccl_mod.preprocess_layer_checkpoint
++
++    def _wrapped_resolve(*args, **kwargs):
++        counts["resolve"] += 1
++        return orig_resolve(*args, **kwargs)
++
++    def _wrapped_merge(*args, **kwargs):
++        counts["merge"] += 1
++        return orig_merge(*args, **kwargs)
++
++    def _wrapped_preprocess(*args, **kwargs):
++        counts["preprocess"] += 1
++        return orig_preprocess(*args, **kwargs)
++
++    monkeypatch.setattr(nccl_mod, "resolve_dtensors", _wrapped_resolve)
++    monkeypatch.setattr(nccl_mod, "merge_lora_into_state_dict", _wrapped_merge)
++    monkeypatch.setattr(nccl_mod, "preprocess_layer_checkpoint", _wrapped_preprocess)
++    monkeypatch.setattr(nccl_mod, "broadcast_state_dict", lambda sd, comm: counts.__setitem__("broadcast", counts["broadcast"] + 1))
++    monkeypatch.setattr(nccl_mod, "broadcast_integer", lambda n, comm: counts.__setitem__("broadcast_int", counts["broadcast_int"] + 1))
++
++    # Non-master rank (rank 1): resolve_dtensors runs on all 11 buckets, 0 merges, 0 HF conversions!
++    broadcaster = object.__new__(NCCLBroadcaster)
++    broadcaster.logger = nccl_mod.get_logger()
++    broadcaster.world = SimpleNamespace(is_master=False)
++    broadcaster.dtype = torch.bfloat16
++    broadcaster.merge_lora = True
++    broadcaster.send(model)
++
++    assert counts["resolve"] == 11
++    assert counts["merge"] == 0
++    assert counts["preprocess"] == 0
++    assert counts["broadcast"] == 0
++    assert counts["broadcast_int"] == 0
++
++    # Master rank (rank 0): runs resolve + merge + preprocess + broadcast!
++    for k in counts:
++        counts[k] = 0
++    broadcaster.world = SimpleNamespace(is_master=True)
++    broadcaster.communicator = object()
++    broadcaster.send(model)
++
++    assert counts["resolve"] == 11
++    assert counts["merge"] == 11
++    assert counts["preprocess"] == 11
++    assert counts["broadcast"] == 11
++    assert counts["broadcast_int"] == 1
+diff --git a/tests/unit/train/models/test_inkling2.py b/tests/unit/train/models/test_inkling2.py
+--- a/tests/unit/train/models/test_inkling2.py	2026-11-24 00:31:10.000000000 -0500
++++ b/tests/unit/train/models/test_inkling2.py	2026-11-28 08:52:01.000000000 -0500
+@@ -69,8 +69,10 @@
+         return torch.cat(outputs)
+ 
+ 
+-def dense_flex_attention(query, key, value, score_mod, block_mask, scale, enable_gqa, return_lse):
++def dense_flex_attention(query, key, value, score_mod, block_mask, scale, enable_gqa, return_aux=None, return_lse=False):
+     """`flex_attention` over the full score matrix: FlexAttention has no CPU backward."""
++    from types import SimpleNamespace
++
+     batch, heads, seq_len, _ = query.shape
+     if enable_gqa:
+         key = key.repeat_interleave(heads // key.shape[1], dim=1)
+@@ -81,7 +83,13 @@
+     kv_idx = torch.arange(seq_len)[None, None, None, :]
+     scores = score_mod(query @ key.transpose(-1, -2) * scale, b, h, q_idx, kv_idx)
+     scores = scores.masked_fill(~block_mask.mask_mod(b, h, q_idx, kv_idx), float("-inf"))
+-    return scores.softmax(-1) @ value, scores.logsumexp(-1)
++    out = scores.softmax(-1) @ value
++    lse = scores.logsumexp(-1)
++    if return_aux is not None:
++        return out, SimpleNamespace(lse=lse)
++    if return_lse:
++        return out, lse
++    return out
+ 
+ 
+ @pytest.fixture(autouse=True)
+diff --git a/tests/unit/train/rl/test_warmup.py b/tests/unit/train/rl/test_warmup.py
+--- a/tests/unit/train/rl/test_warmup.py	2026-11-24 00:31:10.000000000 -0500
++++ b/tests/unit/train/rl/test_warmup.py	2026-11-28 08:52:03.000000000 -0500
+@@ -4,9 +4,9 @@
+ import torch
+ 
+ from prime_rl.trainer.models import _CUSTOM_CAUSAL_LM_MODELS, AutoModelForCausalLMPrimeRL
+-from prime_rl.trainer.models.inkling2 import Inkling2TextConfig
++from prime_rl.trainer.models.inkling2 import Inkling2LoopConfig, Inkling2LoopForCausalLM, Inkling2TextConfig
+ from prime_rl.trainer.models.layers.lm_head import inject_prime_lm_head
+-from prime_rl.trainer.rl.warmup import synthetic_micro_batch, warmup_micro_batches
++from prime_rl.trainer.rl.warmup import synthetic_micro_batch, warmup_micro_batches, warmup_routed_experts
+ from tests.unit.train.models.test_scratch_init import tiny_config
+ 
+ 
+@@ -79,3 +79,14 @@
+     micro_batch = synthetic_micro_batch([200, 56], model, config, torch.Generator().manual_seed(0))
+     assert 90 <= int(micro_batch["input_ids"].max()) < 100
+     assert 90 <= int(micro_batch["support_ids"].max()) < 100
++
++
++def test_warmup_routed_experts_uses_num_layer_visits_for_looped_inkling2():
++    """Looped Inkling 2 Mini has 24 physical layers but 48 layer visits per token."""
++    config = Inkling2LoopConfig(unpadded_vocab_size=200058)
++    with torch.device("meta"):
++        model = Inkling2LoopForCausalLM(config)
++    routed = warmup_routed_experts(model, num_tokens=12, generator=torch.Generator().manual_seed(0))
++    assert routed is not None
++    assert routed.shape == (1, 12, 48, config.num_experts_per_tok)
++    assert int(routed.min()) >= 0 and int(routed.max()) < config.n_routed_experts
+diff --git a/tools/merge_lora_to_bf16.py b/tools/merge_lora_to_bf16.py
+--- a/tools/merge_lora_to_bf16.py	1969-12-31 19:00:00.000000000 -0500
++++ b/tools/merge_lora_to_bf16.py	2026-12-01 10:52:14.000000000 -0500
+@@ -0,0 +1,390 @@
++"""Merge a saved PrimeRL LoRA DCP checkpoint with its base HF model into a standalone BF16 (or FP32) HF directory.
++
++Streams weights layer-by-layer on CPU so even large MoE models (e.g. 26.5B Inkling-2-Mini) merge in a few GB of RAM,
++producing a standard HF safetensors directory ready for vLLM evaluation or Unsloth NVFP4/GGUF export.
++
++Usage:
++    python tools/merge_lora_to_bf16.py <ckpt_dir> <output_dir> [--base-model <hf_dir>] [--dtype bfloat16|float32] [--overwrite]
++"""
++
++from __future__ import annotations
++
++import argparse
++import json
++import re
++import shutil
++import tempfile
++from collections import defaultdict
++from pathlib import Path
++from typing import Any
++
++import torch
++from safetensors import safe_open
++from safetensors.torch import save_file
++from torch import Tensor
++from torch.distributed.checkpoint import FileSystemReader
++from torch.distributed.checkpoint.state_dict_loader import load as dcp_load
++from transformers import AutoConfig
++from transformers.utils import SAFE_WEIGHTS_INDEX_NAME
++
++from prime_rl.configs.trainer import LoRAConfig, ModelConfig, TokenizerConfig
++from prime_rl.trainer.ckpt import LORA_CHECKPOINT_METADATA_FILE
++from prime_rl.trainer.lora import (
++    apply_lora_to_model,
++    is_lora_key,
++    iter_lora_modules,
++    merge_lora_into_state_dict,
++)
++from prime_rl.trainer.models import AutoModelForCausalLMPrimeRL, PreTrainedModelPrimeRL
++from prime_rl.utils.logger import get_logger, setup_logger
++from prime_rl.utils.weights import resolve_wire_dtype
++
++try:
++    from convert_dcp_to_bf16 import (
++        _export_config,
++        publish_export,
++        resolve_dcp_dir,
++        resolve_run_configs,
++    )
++except ImportError:
++    from tools.convert_dcp_to_bf16 import (
++        _export_config,
++        publish_export,
++        resolve_dcp_dir,
++        resolve_run_configs,
++    )
++
++_LAYER_IDX_RE = re.compile(r"\blayers\.(\d+)\.")
++
++_DTYPE_MAP = {
++    "bfloat16": torch.bfloat16,
++    "bf16": torch.bfloat16,
++    "float32": torch.float32,
++    "fp32": torch.float32,
++}
++
++
++def _layer_bucket(key: str) -> int | None:
++    match = _LAYER_IDX_RE.search(key)
++    return int(match.group(1)) if match is not None else None
++
++
++def _index_safetensors_dir(model_dir: Path) -> dict[str, Path]:
++    """Map every tensor key in ``model_dir`` to its safetensors file without reading tensor data."""
++    index_path = model_dir / SAFE_WEIGHTS_INDEX_NAME
++    if index_path.is_file():
++        weight_map = json.loads(index_path.read_text())["weight_map"]
++        return {key: model_dir / filename for key, filename in weight_map.items()}
++    key_to_file: dict[str, Path] = {}
++    for st_path in sorted(model_dir.glob("*.safetensors")):
++        with safe_open(st_path, framework="pt", device="cpu") as f:
++            for key in f.keys():
++                key_to_file[key] = st_path
++    if not key_to_file:
++        raise FileNotFoundError(f"No .safetensors files found in base model directory {model_dir}")
++    return key_to_file
++
++
++def _load_keys_from_files(keys: list[str], key_to_file: dict[str, Path]) -> dict[str, Tensor]:
++    by_file: dict[Path, list[str]] = defaultdict(list)
++    for key in keys:
++        by_file[key_to_file[key]].append(key)
++    loaded: dict[str, Tensor] = {}
++    for st_path, file_keys in by_file.items():
++        with safe_open(st_path, framework="pt", device="cpu") as f:
++            for key in file_keys:
++                loaded[key] = f.get_tensor(key)
++    return loaded
++
++
++def _resolve_lora_and_base(
++    dcp_dir: Path,
++    base_model_dir: Path | None,
++) -> tuple[Path, LoRAConfig, dict[str, Any]]:
++    meta_path = dcp_dir / LORA_CHECKPOINT_METADATA_FILE
++    lora_meta: dict[str, Any] = json.loads(meta_path.read_text()) if meta_path.is_file() else {}
++
++    run_model_config: ModelConfig | None = None
++    try:
++        run_model_config, _ = resolve_run_configs(dcp_dir.parent)
++    except FileNotFoundError:
++        pass
++
++    resolved_base = base_model_dir
++    if resolved_base is None:
++        candidate = lora_meta.get("base_model_name_or_path") or (
++            run_model_config.name if run_model_config is not None else ""
++        )
++        if candidate:
++            resolved_base = Path(candidate)
++    if resolved_base is None or not resolved_base.is_dir():
++        raise FileNotFoundError(
++            f"Could not locate base HF model directory (resolved={resolved_base!r}); pass --base-model <hf_dir>."
++        )
++
++    if run_model_config is not None and run_model_config.lora is not None:
++        lora_config = run_model_config.lora
++    elif lora_meta.get("rank") is not None and (lora_meta.get("modules") or lora_meta.get("target_modules")):
++        modules_map = lora_meta.get("modules")
++        if isinstance(modules_map, dict) and modules_map:
++            # Use exact anchored FQN regexes from `lora_checkpoint.json` so layer-scoped regex
++            # targets never over-match untargeted layers when `trainer.json` is absent.
++            target_modules = [f"^{re.escape(str(fqn))}$" for fqn in sorted(modules_map.keys())]
++        else:
++            target_modules = list(lora_meta["target_modules"])
++        lora_config = LoRAConfig(
++            rank=int(lora_meta["rank"]),
++            alpha=float(lora_meta["alpha"]),
++            dropout=float(lora_meta.get("dropout", 0.0)),
++            target_modules=target_modules,
++        )
++    else:
++        raise ValueError(
++            f"Could not determine LoRA configuration from {meta_path} or run configs under {dcp_dir.parent.parent}."
++        )
++
++    return resolved_base, lora_config, lora_meta
++
++
++def _load_dcp_lora_tensors(dcp_dir: Path) -> dict[str, Tensor]:
++    """Read all ``app.model.*lora_{A,B}*`` tensors from a DCP checkpoint on CPU in float32."""
++    reader = FileSystemReader(dcp_dir)
++    metadata = reader.read_metadata()
++    lora_template: dict[str, Tensor] = {}
++    for fqn, tensor_meta in metadata.state_dict_metadata.items():
++        if not fqn.startswith("app.model."):
++            continue
++        model_key = fqn.removeprefix("app.model.")
++        if not is_lora_key(model_key):
++            continue
++        lora_template[model_key] = torch.empty(tensor_meta.size, dtype=torch.float32)
++
++    if not lora_template:
++        raise ValueError(f"No LoRA adapter tensors (lora_A / lora_B) found in DCP checkpoint {dcp_dir}")
++
++    dcp_load(
++        {"app": {"model": lora_template}},
++        storage_reader=reader,
++        no_dist=True,
++    )
++    return lora_template
++
++
++def _copy_base_assets(base_model_dir: Path, step_dir: Path, output_dir: Path, dtype: torch.dtype) -> None:
++    """Copy config, tokenizer, generation config, and custom code files to the merged export directory."""
++    asset_files = (
++        "tokenizer.json",
++        "tokenizer_config.json",
++        "tokenizer.model",
++        "special_tokens_map.json",
++        "chat_template.jinja",
++        "generation_config.json",
++        "preprocessor_config.json",
++        "processor_config.json",
++    )
++    for src_dir in (base_model_dir, step_dir):
++        if not src_dir.is_dir():
++            continue
++        for filename in asset_files:
++            src = src_dir / filename
++            if src.is_file():
++                shutil.copyfile(src, output_dir / filename)
++        for py_file in src_dir.glob("*.py"):
++            shutil.copyfile(py_file, output_dir / py_file.name)
++
++    config_src = base_model_dir / "config.json"
++    if config_src.is_file():
++        raw = json.loads(config_src.read_text())
++        raw["dtype"] = "bfloat16" if dtype == torch.bfloat16 else "float32"
++        raw.pop("quantization_config", None)
++        if isinstance(raw.get("text_config"), dict):
++            raw["text_config"]["dtype"] = raw["dtype"]
++            raw["text_config"].pop("quantization_config", None)
++        (output_dir / "config.json").write_text(json.dumps(raw, indent=2, sort_keys=True) + "\n")
++    else:
++        cfg = AutoConfig.from_pretrained(base_model_dir, trust_remote_code=True)
++        _export_config(cfg)
++        cfg.save_pretrained(output_dir)
++
++
++def merge_lora_checkpoint_to_hf(
++    ckpt_dir: Path,
++    output_dir: Path | None = None,
++    *,
++    base_model_dir: Path | None = None,
++    dtype: torch.dtype = torch.bfloat16,
++    overwrite: bool = False,
++) -> Path:
++    """Merge a saved PrimeRL LoRA DCP checkpoint with ``base_model_dir`` into a standalone HF directory."""
++    logger = get_logger()
++    dcp_dir = resolve_dcp_dir(ckpt_dir)
++    step_dir = dcp_dir.parent
++    resolved_base, lora_config, _ = _resolve_lora_and_base(dcp_dir, base_model_dir)
++
++    default_out = step_dir / ("weights-merged-bf16" if dtype == torch.bfloat16 else "weights-merged-fp32")
++    out_dir = Path(output_dir) if output_dir is not None else default_out
++    if out_dir.exists() and any(out_dir.iterdir()) and out_dir.resolve() != default_out.resolve() and not overwrite:
++        raise ValueError(f"{out_dir} exists and is non-empty; pass --overwrite to replace it")
++    out_dir.parent.mkdir(parents=True, exist_ok=True)
++
++    logger.info(f"Loading LoRA adapters from {dcp_dir}")
++    lora_tensors = _load_dcp_lora_tensors(dcp_dir)
++    lora_by_bucket: dict[int | None, dict[str, Tensor]] = defaultdict(dict)
++    for key, tensor in lora_tensors.items():
++        lora_by_bucket[_layer_bucket(key)][key] = tensor
++
++    logger.info(f"Building meta model from {resolved_base} to apply LoRA & HF conversion rules")
++    hf_config = AutoConfig.from_pretrained(resolved_base, trust_remote_code=True)
++    with torch.device("meta"):
++        meta_model = AutoModelForCausalLMPrimeRL.from_config(hf_config, dtype=dtype)
++        apply_lora_to_model(meta_model, lora_config)
++
++    keep_in_fp32 = getattr(meta_model, "keep_in_fp32_for_weight_transfer", None)
++    key_to_file = _index_safetensors_dir(resolved_base)
++    all_base_keys = dict.fromkeys(key_to_file.keys())
++    base_is_hf = (
++        isinstance(meta_model, PreTrainedModelPrimeRL)
++        and meta_model.is_hf_state_dict(all_base_keys)
++        and not meta_model.is_prime_state_dict(all_base_keys)
++    )
++
++    base_by_bucket: dict[int | None, list[str]] = defaultdict(list)
++    for key in key_to_file:
++        base_by_bucket[_layer_bucket(key)].append(key)
++
++    ordered_buckets: list[int | None] = [None] + sorted(b for b in base_by_bucket if b is not None)
++    consumed_lora_keys: set[str] = set()
++
++    with tempfile.TemporaryDirectory(prefix=f".{out_dir.name}-", dir=out_dir.parent) as tmp:
++        staging_dir = Path(tmp)
++        _copy_base_assets(resolved_base, step_dir, staging_dir, dtype)
++
++        lora_module_prefixes = [prefix for prefix, _ in iter_lora_modules(meta_model)]
++        written_tmp: list[tuple[str, dict[str, int]]] = []
++        for bucket in ordered_buckets:
++            hf_keys = base_by_bucket.get(bucket, [])
++            if not hf_keys:
++                continue
++            layer_sd = _load_keys_from_files(hf_keys, key_to_file)
++            bucket_lora = lora_by_bucket.get(bucket, {})
++
++            # Preserve exact original FP32 base HF tensors (e.g. Inkling-2-Mini `model.llm.attn_res.*`
++            # and `model.llm.middle_cycle_cross_pass_*`) bit-for-bit whenever untouched by LoRA,
++            # avoiding precision loss from `convert_to_prime` casting FP32 -> BF16 -> FP32!
++            preserved_hf_fp32: dict[str, Tensor] = {}
++            if base_is_hf:
++                active_prefixes = {
++                    prefix
++                    for prefix in lora_module_prefixes
++                    if any(lk.startswith(f"{prefix}.") for lk in bucket_lora)
++                }
++                for k, v in layer_sd.items():
++                    if v.dtype != torch.float32:
++                        continue
++                    if not active_prefixes:
++                        preserved_hf_fp32[k] = v
++                    else:
++                        probe = {k: torch.empty(v.shape, dtype=v.dtype, device="meta")}
++                        meta_model.convert_to_prime(probe)
++                        if probe and not any(
++                            pk.startswith(f"{p}.") for pk in probe for p in active_prefixes
++                        ):
++                            preserved_hf_fp32[k] = v
++
++            if base_is_hf:
++                meta_model.convert_to_prime(layer_sd)
++            if not layer_sd:
++                continue
++            layer_sd.update(bucket_lora)
++            consumed_lora_keys.update(bucket_lora.keys())
++
++            merge_lora_into_state_dict(
++                meta_model,
++                layer_sd,
++                keep_in_fp32=keep_in_fp32,
++                default_dtype=dtype,
++            )
++            for key, value in list(layer_sd.items()):
++                if value.is_floating_point():
++                    target = resolve_wire_dtype(keep_in_fp32, key, dtype)
++                    layer_sd[key] = value.to(target)
++
++            if isinstance(meta_model, PreTrainedModelPrimeRL):
++                meta_model.convert_to_hf(layer_sd)
++
++            for key, orig_fp32 in preserved_hf_fp32.items():
++                if key in layer_sd and layer_sd[key].dtype == torch.float32:
++                    layer_sd[key] = orig_fp32
++
++            tmp_name = f"tmp-shard-{len(written_tmp) + 1:05d}.safetensors"
++            contiguous = {key: tensor.contiguous() for key, tensor in layer_sd.items()}
++            save_file(contiguous, staging_dir / tmp_name, metadata={"format": "pt"})
++            written_tmp.append((tmp_name, {key: tensor.nbytes for key, tensor in contiguous.items()}))
++            del contiguous, layer_sd, preserved_hf_fp32
++
++        unconsumed = set(lora_tensors.keys()) - consumed_lora_keys
++        if unconsumed:
++            raise RuntimeError(f"Some LoRA keys were not matched to any base model layer: {sorted(unconsumed)[:5]}")
++
++        num_shards = len(written_tmp)
++        weight_map: dict[str, str] = {}
++        total_size = 0
++        for idx, (tmp_name, key_sizes) in enumerate(written_tmp, start=1):
++            filename = f"model-{idx:05d}-of-{num_shards:05d}.safetensors"
++            (staging_dir / tmp_name).rename(staging_dir / filename)
++            for key, nbytes in key_sizes.items():
++                weight_map[key] = filename
++                total_size += nbytes
++
++        index_json = {"metadata": {"total_size": total_size}, "weight_map": weight_map}
++        (staging_dir / SAFE_WEIGHTS_INDEX_NAME).write_text(json.dumps(index_json, indent=2, sort_keys=True) + "\n")
++        publish_export(staging_dir, out_dir)
++
++    logger.info(f"Exported merged HF model ({len(weight_map)} tensors, {total_size / 1e9:.2f} GB) to {out_dir}")
++    return out_dir
++
++
++def main() -> None:
++    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
++    parser.add_argument(
++        "ckpt_dir",
++        type=Path,
++        help="LoRA DCP checkpoint directory (<run>/checkpoints/step_<N> or .../step_<N>/trainer)",
++    )
++    parser.add_argument(
++        "output_dir",
++        type=Path,
++        nargs="?",
++        default=None,
++        help="Output HF model directory (default: <step_dir>/weights-merged-bf16)",
++    )
++    parser.add_argument(
++        "--base-model",
++        type=Path,
++        default=None,
++        help="Base HF model directory (auto-detected from lora_checkpoint.json or trainer.json when omitted)",
++    )
++    parser.add_argument(
++        "--dtype",
++        choices=sorted(_DTYPE_MAP.keys()),
++        default="bfloat16",
++        help="Export dtype for non-FP32 weights (default: bfloat16)",
++    )
++    parser.add_argument(
++        "--overwrite",
++        action="store_true",
++        help="Replace an existing non-default output_dir",
++    )
++    args = parser.parse_args()
++    setup_logger("info")
++    merge_lora_checkpoint_to_hf(
++        args.ckpt_dir,
++        args.output_dir,
++        base_model_dir=args.base_model,
++        dtype=_DTYPE_MAP[args.dtype],
++        overwrite=args.overwrite,
++    )
++
++
++if __name__ == "__main__":
++    main()

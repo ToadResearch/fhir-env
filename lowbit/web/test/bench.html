@@ -1,0 +1,73 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>lfm3 low-bit decode A/B</title>
+<pre id="log"></pre>
+<script type="module">
+  // Decode A/B inside the browser: for each kernel config (the `tuning` option), load the engine (weights from the
+  // IndexedDB cache after the first), decode 128 greedy tokens on a fixed prompt, record tok/s, and check that every
+  // config produces the same tokens as the first. Configs: ?c=<json list>, default below. Posts to /result.
+  import { Lfm3ForCausalLM } from '../js/lfm3.js';
+  const el = document.getElementById('log');
+  const log = (m) => { el.textContent += m + '\n'; fetch('/log', { method: 'POST', body: m }).catch(() => {}); };
+  const q = new URLSearchParams(location.search);
+  let configs;
+  try { configs = JSON.parse(q.get('c') || JSON.stringify([
+    {}, { rpw_long: 2 }, { rpw_long: 4 }, { rpw_short: 2 }, { rpw_short: 8 }, { rpw_long: 2, rpw_short: 8 }, { decode_rows: 1 }, {}])); }
+  catch (e) { await fetch('/result', { method: 'POST', body: JSON.stringify({ error: 'bad ?c= config list: ' + e, configs: [] }) }); throw e; }
+  const reps = Number(q.get('reps') || 2);
+  const longPrompt = q.get('long') === '1';
+  const profAt = q.get('profile_at');          // e.g. "0,4096,9000": prefill-pass profiles at these positions   // decode after a ~9.7k-token prompt instead of a short one
+  const msgs = [{ role: 'system', content: 'You are a helpful assistant.' },
+                { role: 'user', content: 'Explain in detail how hemoglobin A1c is measured and what the results mean for diabetes care.' }];
+  const entry = (i) => ({ resource: { resourceType: 'Observation', id: `obs-${1000 + i}`, status: 'final',
+    code: { coding: [{ system: 'http://loinc.org', code: ['4548-4', '2345-7', '2160-0', '718-7', '6690-2'][i % 5] }] },
+    effectiveDateTime: `20${16 + (i % 10)}-${String(1 + (i % 12)).padStart(2, '0')}-01`, valueQuantity: { value: 5 + (i * 37) % 100 / 10, unit: '%' } } });
+  const longMsgs = [msgs[0], { role: 'user', content: `Here is my lab history:\n${JSON.stringify({ entry: Array.from({ length: 140 }, (_, i) => entry(i)) })}\nSummarize the trends.` }];
+  const out = { configs: [], userAgent: navigator.userAgent };
+  let ref = null;
+  try {
+    for (const cfg of configs) {
+      // cfg.kernel pins the prefill kernel (written as the remembered pick, so load uses it without tuning)
+      const { kernel, ...tuning } = cfg;
+      if (kernel) {
+        const a = await navigator.gpu.requestAdapter(); const i = a.info;
+        localStorage.setItem(`lfm3-prefill-kernel:lfm3-lowbit-3:${i.vendor}/${i.architecture}/${i.device}/${i.description}`, kernel);
+      }
+      const m = await Lfm3ForCausalLM.from_pretrained(`${location.origin}/model.gguf`, { maxLength: 16384, cache: true, tuning });
+      const tps = []; let toks = null;
+      for (let r = 0; r < reps; r++) {
+        const s = m.create_session();
+        const t = s.generate(longPrompt ? longMsgs : msgs, { enable_thinking: false, max_new_tokens: 128, temperature: 0 });
+        for await (const _ of t) {}
+        const res = await t.result;
+        tps.push(res.timings.tokens_per_second); toks = res._debug.tokens;
+        await s.dispose();
+      }
+      if (!ref) ref = toks;
+      const same = toks.length === ref.length && toks.every((v, i) => v === ref[i]);
+      const row = { tuning: cfg, prefill_kernel: m.deviceInfo().prefill_kernel, tune: JSON.parse(m.engine.tune_report?.() || '[]'), tok_s: tps.map((v) => Math.round(v * 10) / 10), best: Math.max(...tps), same_tokens_as_first: same, n: toks.length };
+      const ppSizes = q.get('prefill_sizes');      // e.g. "128,1280,9600": raw prefill wall time via the engine
+      if (ppSizes) {
+        row.prefill_wall = {};
+        for (const n of ppSizes.split(',').map(Number)) {
+          m.engine.reset();
+          const ids = Uint32Array.from({ length: n }, (_, i) => 1000 + (i * 37) % 30000);
+          const t = performance.now();
+          const r = await m.engine.generate(ids, JSON.stringify({}), 1, 1, () => true);
+          row.prefill_wall[n] = { wall_ms: Math.round(performance.now() - t), prefill_ms: Math.round(r.prefill_ms), tok_s: Math.round(n / (r.prefill_ms / 1000)) };
+        }
+        m.engine.reset();
+      }
+      if (profAt) {
+        row.prefill_profile = {};
+        for (const at of profAt.split(',').map(Number)) {
+          const p = await m.profile({ prefill: true, at });
+          row.prefill_profile[at] = { us_per_pass: p.us_per_pass, by_kernel: p.by_kernel.slice(0, 8) };
+        }
+      }
+      log(JSON.stringify(row)); out.configs.push(row);
+      await m.dispose();
+    }
+  } catch (e) { out.error = String(e.stack || e); log('ERROR ' + out.error); }
+  await fetch('/result', { method: 'POST', body: JSON.stringify(out) });
+</script>

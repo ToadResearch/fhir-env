@@ -1,0 +1,44 @@
+[package]
+name = "lfm3-rs"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "LFM3 GGUF core (loader, formats, graph) and CPU decode runtime (K-quants and 1-2-bit formats)"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+half = "2"
+anyhow = "1"
+clap = { version = "4", features = ["derive"], optional = true }
+# text (tokenizer + chat template + tool calls): fancy-regex so it also builds for wasm32; `cli` adds onig
+tokenizers = { version = "0.21", default-features = false, features = ["unstable_wasm"], optional = true }
+minijinja = { version = "2", features = ["preserve_order", "loop_controls"], optional = true }
+minijinja-contrib = { version = "2", features = ["pycompat"], optional = true }
+serde = { version = "1", optional = true }
+serde_json = { version = "1", features = ["preserve_order"], optional = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+memmap2 = "0.9"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[features]
+default = ["cli"]
+# the `lfm3` binary (CLI + text, onig regex); the library alone also builds for wasm32
+cli = ["bin", "tokenizers/onig"]
+# the binary without onig (fancy-regex, as on wasm32): `--no-default-features --features bin`
+bin = ["dep:clap", "text"]
+# tokenizer / chat template / tool-call parser from the GGUF alone (wasm32-ready)
+text = ["dep:tokenizers", "dep:minijinja", "dep:minijinja-contrib", "dep:serde", "dep:serde_json"]
+
+[lib]
+name = "lfm3_rs"
+path = "src/lib.rs"
+
+[[bin]]
+name = "lfm3"
+path = "src/main.rs"
+required-features = ["bin"]
+

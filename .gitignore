@@ -19,11 +19,10 @@ outputs/
 *.log
 .DS_Store
 
-# Local private/HPC scripts, cluster backups, reports, papers, and prototype apps
+# Local private/HPC scripts, cluster backups, reports, and papers
 /local/
 /reports/
 .claude/
-apps/
 
 # LaTeX / PDF documents (keep locally, never commit to GitHub)
 *.pdf
@@ -36,6 +35,15 @@ apps/
 *.fdb_latexmk
 *.synctex.gz
 
-# Rust build outputs
+# Rust / JS build outputs and local app data
 rust/fhir-env-rs/target/
 rust/fhir-env-rs/Cargo.lock
+apps/*/target/
+apps/*/node_modules/
+apps/*/data/
+apps/*/web/dist/
+apps/*/config.local.toml
+apps/*/Cargo.lock
+lowbit/target/
+lowbit/Cargo.lock
+lowbit/web/js/pkg/
